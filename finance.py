@@ -791,6 +791,16 @@ def upload_pending_masterclass_to_youtube(max_uploads: int = 1) -> int:
             },
             "localizations": mc_localizations,
         }
+        import auditor as _aud
+        member_slugs = [c.get("slug", "") for c in (mdoc.get("chapters") or []) if isinstance(c, dict) and c.get("slug")]
+        m_gate = _aud.verify_math_before_upload(
+            str(mdoc.get("mc_slug") or ""),
+            v_title,
+            v_desc,
+            member_slugs=member_slugs,
+        )
+        if not m_gate["ok"]:
+            continue
         try:
             media = MediaFileUpload(str(mp4_p), mimetype="video/mp4", resumable=True, chunksize=4 * 1024 * 1024)
             req = youtube.videos().insert(part="snippet,status,localizations", body=body, media_body=media)
@@ -1436,20 +1446,29 @@ def _build_clean_repaired_live_title(v_obj: dict, vmaker) -> str | None:
     t = re.sub(r"lim\(x→\s*0\)\s*f\(x\)=0\s*of\s*y=f\(x\)=\s*x.*?(?=\s+외\s+|\s+—\s+|$)", "조각함수에서 함수의 극한 lim(x→0) f(x)=0 시각 증명", t)
     t = t.replace("[수학공학도구 6.0] 정밀 기하 작도를 활용한 수학 시험문제 및 수업자료 고화질 도형 제작법", "정밀 기하 작도를 활용한 시험·수업용 고화질 도형 제작법")
     t = re.sub(r"\[수학공학도구\s*\d+\.\d+\]\s*(?:수학공학도구\s*)?", "", t)
+    is_manual_title = any(
+        k in old_t.lower()
+        for k in ("수학공학도구", "도형 제작법", "매뉴얼", "메뉴얼", "강의록", "algeomath", "geogebra", "알지오매스", "지오지브라", "math tool")
+    )
 
     has_ko = bool(re.search(r"[가-힣]", t))
     if is_short_vid:
         t_sh = re.sub(r"\s*\|\s*[^|]*$", "", t).strip() if t.endswith((")", "/", "|")) else t.rstrip(" |-—:")
         if "#Shorts" not in t_sh:
-            t_sh = t_sh.rstrip(" |-—:") + (" #Shorts #수학" if has_ko else " #Shorts #Math")
+            t_sh = t_sh.rstrip(" |-—:") + (" #Shorts #수학공학도구" if (has_ko and is_manual_title) else (" #Shorts #수학" if has_ko else " #Shorts #Math"))
         clean_final = vmaker.sanitize_youtube_title(t_sh, 95)
         return clean_final if clean_final != old_t else None
 
     if has_ko and " 외 " in t:
         left_p, right_p = t.split(" 외 ", 1)
-        left_p = re.sub(r"^[❓🏛️📐🔥✨]+\s*\[[^\]]+\]\s*", "", left_p).strip()
+        left_p = re.sub(r"^[❓🏛️📐🔥✨🛠️]+\s*\[[^\]]+\]\s*", "", left_p).strip()
         left_clean = _clean_ko_repair_phrase(left_p, vmaker)
-        if "스스로 보조선을 발견하는" in right_p:
+        if is_manual_title:
+            if "질문" in old_t or "보조선" in right_p:
+                t = f"🛠️ {left_clean} — 원리로 배우는 수학공학도구 탐구 실습 (1080p)"
+            else:
+                t = f"🛠️ {left_clean} 외 수학공학도구 실습 매뉴얼 총정리 (1080p)"
+        elif "스스로 보조선을 발견하는" in right_p:
             t = f"❓ {left_clean} — 왜 이 보조선일까? 심층 시각 증명 (1080p)"
         elif "5대" in right_p:
             t = f"📐 {left_clean} 외 5대 핵심 수학 증명 총정리 (1080p 정주행)"
@@ -1458,7 +1477,10 @@ def _build_clean_repaired_live_title(v_obj: dict, vmaker) -> str | None:
     elif t.startswith("❓ [질문하는 수학 수업 마스터클래스"):
         core_q = re.sub(r"^❓\s*\[질문하는 수학 수업 마스터클래스\s*Vol\.\d+\]\s*", "", t).split(" 외 ")[0].strip()
         left_clean = _clean_ko_repair_phrase(core_q, vmaker)
-        t = f"❓ {left_clean} — 왜 이 보조선일까? 심층 시각 증명 (1080p)"
+        if is_manual_title:
+            t = f"🛠️ {left_clean} — 원리로 배우는 수학공학도구 탐구 실습 (1080p)"
+        else:
+            t = f"❓ {left_clean} — 왜 이 보조선일까? 심층 시각 증명 (1080p)"
     elif not has_ko and (" & 5 " in t or t.startswith("🌎 [Original PDF Math Masterclass")):
         left_p = re.sub(r"^🌎\s*\[Original PDF Math Masterclass\s*Vol\.\d+\]\s*", "", t)
         left_p = left_p.split(" & 5 ")[0].split(" & ")[0].strip()

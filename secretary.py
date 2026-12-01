@@ -180,7 +180,8 @@ def format_executive_briefing(metrics: dict) -> str:
     try:
         import auditor as _aud
         arep = _aud.run_full_audit(auto_fix=True, check_live_youtube=False)
-        aud_line = f"위반 {arep.get('total_violations', 0)}건 ({arep.get('status', '')})"
+        l8_cnt = len((arep.get("findings") or {}).get("L8_math_correctness", []))
+        aud_line = f"위반 {arep.get('total_violations', 0)}건 (L8수학 {l8_cnt}건 · {arep.get('status', '')})"
     except Exception:
         aud_line = "점검 생략"
 

@@ -477,3 +477,16 @@
   6. **[S6 프론트엔드 XSS 방어]**: 핵심 프론트 JS 내 `javascript:` URI 및 URL 기반 `eval()` 호출 ZERO 보장.
   7. **[S7 런타임 격리 & 시크릿 보호]**: 백그라운드 데몬·서버 모듈의 `silent_subprocess`(`Rule 48`) 무창 격리 및 로컬 OAuth 토큰 미추적 재검증.
 - **24/7 상시 연동**: `mathedu_foundation_daemon.py` 매 하트비트 자동 실행, `secretary.py` 정례 브리핑 보고, 텔레그램 0-크레딧 `!보안`(`!보안점검`, `/security`) 단축 명령으로 즉시 관제합니다.
+
+## 66. 상시 수학적 정합성·진리값 절대 검증 원칙 (`2026-11-27` 확정 · `Policy 92`)
+- **회장님 핵심 지침 (`"항상 수학적으로 맞는지 확인할것"`)**: 모든 수학교육 콘텐츠·스크립트·퀴즈·유튜브 영상·대화 응답은 배포/발송/업로드 전 반드시 수학적으로 참인지 기계적·논리적으로 이중 검증합니다.
+  1. **[`auditor.py` L8 상시 감사 계층 (`L8_math_correctness`)]**: 684+ 스크립트·패키지, `assets/min7014_deep_knowledge.json` 1,132+ 심층DB, `lean_proofs/` 형식증명(zero `sorry`)의 개념·정리 혼동(포물선/타원/쌍곡선, 메넬라우스/체바, 거듭제곱근/제곱근, 외심/내심), 미변환 LaTeX 음성 누출을 0-크레딧으로 전수 감시합니다.
+  2. **[4대 유튜브 업로더 Fail-Closed 수학 게이트 (`verify_math_before_upload`)]**: `exam_hybrid_creator.py`, `nano_banana_cinema_creator.py`, `math_issue_insight_creator.py`, `finance.py`가 `videos().insert` 직전 반드시 `auditor.verify_math_before_upload()`를 통과해야만 업로드를 허용하며, 차단 시 `.agents/math_gate_blocks.log`에 기록합니다.
+  3. **[문항·형식증명 교차 검증]**: `audit_engine.py`(516개 HTML 문항)와 `lean_verifier.py`(14종 Lean 4 형식증명)를 상시 연계합니다.
+  4. **[텔레그램 & 전 에이전트 상시 재검산 (`!수학검증`)]**: `mathedu_telegram_bridge.py` 시스템 프롬프트에 수식·반례·정의역·계산 사전 재검산을 상시 의무화하고, `!수학검증`(`!검산`, `/mathcheck`) 0-크레딧 명령 및 `secretary.py` L8 정례 보고를 가동합니다.
+
+## 67. 수학공학도구 매뉴얼·강의록·교구활동 vs 수학 정리 증명 완전 분리 원칙 (`2026-12-02` 확정 · `Policy 93`)
+- **발단 및 근본 원인 (`mjdCWFyT2_4` 긴급 교정)**: `[수학공학도구 2.2]`(`2021042605`) 등 수학공학도구 실습 매뉴얼·강의록·교구활동 주제가 질문형 숏폼/본편 제작·업로드 함수(`render_question_short_vertical`, `condense_question_narration_for_shorts`, `upload_question_short_to_youtube`, `upload_question_classroom_to_youtube`) 및 마스터클래스 제목 교정기(`finance.py`)의 증명 전용 템플릿(`"보조선 딱 1줄"`, `"시각적 증명"`, `"왜 정리가 성립하는지"`)으로 잘못 유입되던 누수를 전면 차단합니다.
+- **절대 분리 원칙 (22개 매뉴얼 슬러그 + 전 에디션·지식DB 적용)**:
+  1. **[6대 영상 에디션 & 업로더 전면 분리 (`min7014_video_maker.py`, `finance.py`)]**: `is_math_tool_manual_topic()` (`MATH_TOOL_MANUAL_SLUGS` 22개 + 키워드·`math_engineering_tools` 판별)에 해당하는 모든 주제는 일반 본편·질문형 본편·일반 쇼츠·질문형 쇼츠·다국어 현지화·첫 댓글·썸네일·마스터클래스 제목까지 100% **실습 매뉴얼·동적 구속 조건 설계 프레이밍**으로만 생성·업로드합니다.
+  2. **[`auditor.py` L8 Fail-Closed 하드 게이트 강화]**: `check_script_math_correctness()` 14번 규칙으로 매뉴얼·강의록 스크립트, 4대 패키지 메타, `assets/min7014_deep_knowledge.json` 내 증명 프레이밍 혼입 및 `category_type` 오분류를 상시 적발하고, `upload_short_to_youtube`·`upload_question_classroom_to_youtube`·`upload_question_short_to_youtube`·`upload_slug_to_youtube` 직전 `verify_math_before_upload()`가 불합격 시 업로드를 즉시 차단합니다.

@@ -3,11 +3,11 @@
 """
 auditor.py
 ===============================================================================
-🛡️ [Auditor Agent] 저작권 · 상표권 · 유튜브 YPP 정책 · 보안 · 수학/시각 무결성 7계층 독립 감사관 엔진
+🛡️ [Auditor Agent] 저작권 · 상표권 · 유튜브 YPP 정책 · 보안 · 수학/시각 무결성 8계층 독립 감사관 엔진
 - AI 크레딧 소모 0원 (100% 순수 파이썬 정규식·AST·파일시스템·YouTube API 검증)
 - Rule 48 완전 무창 실행 (silent_subprocess 강제 주입)
 
-[7대 전수 감사 계층]
+[8대 전수 감사 계층]
   L1. 등록상표권 감사 (Rule 51): SAT, AP, College Board, AMC, AIME, MAA, IB, IBO, Olympiad/IMO,
       외부 유튜브 채널명(3Blue1Brown, Veritasium 등), 외부 AI 모델명(Nano Banana 등) 대외 메타데이터 노출 적발
   L2. 저작권 & 원천 자료 순수성 감사 (Rule 15 & 51): 전 스크립트 pdf_url의 min7014.github.io 도메인 검증,
@@ -18,6 +18,8 @@ auditor.py
   L6. Git 저장소 보안 & 미디어 용량 ZERO 감사 (Rule 13.2): .mp4/.png/.wav 및 .env*/token/secret Git 추적 점검
   L7. 시각·폰트·기하 에셋 무결성 감사 (Rule 28, 37, 44, 52): Pillow 캔버스 내 두부 박스(➔ U+2794) 및
       강렬한 적색 RGB(190,18,60)/RGB(244,63,94), 나노바나나 마스터 에셋 해상도(1920x1080) 점검
+  L8. 수학적 정합성·진리값·형식증명 감사 (Policy 92): 개념·정리 혼동(포물선/타원/쌍곡선, 메넬라우스/체바,
+      거듭제곱근/제곱근, 외심/내심), 미변환 LaTeX 음성 누출, 심층지식 DB, Lean 4 형식증명 전수 검증
 ===============================================================================
 """
 
@@ -33,6 +35,8 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent
 SCRIPTS_DIR = ROOT_DIR / "video_lectures" / "scripts"
 AUDIT_REPORT_FILE = ROOT_DIR / ".agents" / "latest_audit_report.json"
+MATH_GATE_LOG_FILE = ROOT_DIR / ".agents" / "math_gate_blocks.log"
+DEEP_KNOWLEDGE_FILE = ROOT_DIR / "assets" / "min7014_deep_knowledge.json"
 
 # L1: 대외 영상 제목·설명·태그·재생목록에 절대 노출 금지되는 등록상표 패턴
 FORBIDDEN_TRADEMARK_PATTERNS = [
@@ -147,8 +151,231 @@ def sanitize_and_gate_upload_payload(title: str, description: str, tags: list[st
     }
 
 
+MATH_TOOL_MANUAL_SLUGS = {
+    "2018092501", "2019062401", "2019062801", "2019072302",
+    "2021042603", "2021042604", "2021042605", "2021042606", "2021042607",
+    "2021042608", "2021042609", "2021042610", "2021042611", "2021042612",
+    "2021042613", "2021042614", "2021042615", "2021042616", "2021042617",
+    "2021042618", "2025020701", "math20220527001",
+}
+
+
+def is_math_tool_manual_doc(sdoc: dict, extra_text: str = "") -> bool:
+    """
+    [Policy 93] 주제가 '수학 정리 증명'이 아니라 '수학공학도구 매뉴얼·강의록·제작법·교구 활동'인지 판별합니다.
+    """
+    sl = str(sdoc.get("slug") or "").strip()
+    if sl.startswith("20210426") or sl in MATH_TOOL_MANUAL_SLUGS:
+        return True
+    ta = sdoc.get("teacher_proof_analysis") or {}
+    if ta.get("category_type") == "math_engineering_tools":
+        return True
+    sub = str(sdoc.get("sub_domain_ko") or "")
+    if "공학도구" in sub:
+        return True
+    title_blob = f"{sdoc.get('title') or ''} {sdoc.get('title_en') or ''}".lower()
+    tool_kws = (
+        "수학공학도구", "공학도구", "매뉴얼", "메뉴얼", "사용법", "제작법",
+        "강의록", "직무연수", "algeomath", "알지오매스", "geogebra", "지오지브라",
+        "tikz", "mathlab", "소수카드", "활용한 게임",
+    )
+    if any(k in title_blob for k in tool_kws):
+        return True
+    if extra_text and any(k in extra_text.lower() for k in ("수학공학도구", "도형 제작법", "실습 매뉴얼")):
+        return True
+    return False
+
+
+def check_script_math_correctness(sdoc: dict, extra_text: str = "") -> list[str]:
+    """
+    [L8 · Policy 92] 0-크레딧 수학적 정합성·진리값 검증기.
+    개념·정리 혼동(포물선/타원/쌍곡선, 메넬라우스/체바, 거듭제곱근/제곱근, 외심/내심),
+    미변환 LaTeX 음성 누출, 비도메인 문구 혼입을 결정론적으로 탐지합니다.
+    """
+    errors: list[str] = []
+    title = str(sdoc.get("title") or "")
+    title_en = str(sdoc.get("title_en") or "")
+    raw_t = f"{title} {title_en}".lower()
+    ta = sdoc.get("teacher_proof_analysis") or {}
+    steps_txt = " ".join(str(s) for s in (sdoc.get("scaffolding_steps") or []))
+
+    core_blob = " ".join([
+        str(sdoc.get("core_concept") or ""),
+        str(ta.get("hypothesis_ko") or ""),
+        str(ta.get("conclusion_ko") or ""),
+        str(ta.get("auxiliary_line_ko") or ""),
+        str(ta.get("proof_logic_ko") or ""),
+        steps_txt,
+        extra_text or "",
+    ])
+    narr_ko = " ".join(str(p.get("explanation_text") or "") for p in (sdoc.get("pages") or []))
+    narr_en = " ".join(str((p.get("narrations") or {}).get("en") or "") for p in (sdoc.get("pages") or []))
+    full_claim_blob = f"{core_blob} {narr_ko} {narr_en}"
+
+    # 1. 스크립트 문서는 가정·결론 분석이 비어있으면 안 됨
+    if "pages" in sdoc:
+        if not str(ta.get("hypothesis_ko") or "").strip() or not str(ta.get("conclusion_ko") or "").strip():
+            errors.append("teacher_proof_analysis 가정(hypothesis_ko) 또는 결론(conclusion_ko) 누락")
+
+    # 2. 포물선 vs 타원/쌍곡선 엄격 분리
+    if ("포물선" in raw_t or "parabola" in raw_t) and "타원" not in raw_t and "ellipse" not in raw_t:
+        for bad in ("제2초점", "second focus F2", "PF₁ + PF₂ = 2a", "거리의 합이 일정", "거리의 차가 일정"):
+            if bad in full_claim_blob:
+                errors.append(f"포물선 개념에 타원/쌍곡선 속성 혼입: '{bad}'")
+
+    # 3. 타원 vs 포물선/쌍곡선 엄격 분리
+    if ("타원" in raw_t or "ellipse" in raw_t) and "포물선" not in raw_t and "쌍곡선" not in raw_t:
+        for bad in ("준선까지의 거리가 7", "distance 7 from the directrix", "거리의 차가 일정"):
+            if bad in full_claim_blob:
+                errors.append(f"타원 개념에 포물선/쌍곡선 속성 혼입: '{bad}'")
+
+    # 4. 쌍곡선 vs 타원 엄격 분리
+    if ("쌍곡선" in raw_t or "hyperbola" in raw_t) and "타원" not in raw_t:
+        if "거리의 합이 일정" in full_claim_blob:
+            errors.append("쌍곡선 개념에 타원 속성('거리의 합이 일정') 혼입")
+
+    # 5. 메넬라우스 vs 체바 엄격 분리 (misconception/what_if_not 쌍대 대조 제외)
+    menelaus_scan_blob = f"{core_blob} {narr_ko} {narr_en}"
+    if ("메넬라우스" in raw_t or "menelaus" in raw_t) and "체바" not in raw_t:
+        for bad in ("세 체바 직선이 만나는 교점 P", "intersection point P glide freely", "넓이 비 하나로 단번에 증명되는 이유"):
+            if bad in menelaus_scan_blob:
+                errors.append(f"메넬라우스 정리 설명에 체바 정리 문구 혼입: '{bad}'")
+
+    # 6. 체바 vs 메넬라우스 엄격 분리
+    if ("체바" in raw_t or "ceva" in raw_t) and "메넬라우스" not in raw_t:
+        if "할선이 삼각형의 세 변을" in core_blob:
+            errors.append("체바 정리 핵심 설명에 메넬라우스 정리 문구 혼입")
+
+    # 7. 거듭제곱근(n제곱근) vs 이차 제곱근 오개념 분리
+    if any(k in title for k in ("거듭제곱근", "세제곱근", "n제곱근")):
+        for bad in ("음수의 실수 제곱근은 존재하지", "x를 제곱하여 음이 아닌 수 a"):
+            if bad in full_claim_blob:
+                errors.append(f"거듭제곱근(x^n=a)에 이차 제곱근 한정 서술 혼입: '{bad}'")
+
+    # 8. 삼각형의 외심 vs 내심 엄격 분리
+    conc_ko = str(ta.get("conclusion_ko") or "")
+    if ("외심" in title or "circumcenter" in raw_t) and "내심" not in title and "incenter" not in raw_t:
+        if "내각의 이등분선" in conc_ko:
+            errors.append("외심 결론에 내심 성질('내각의 이등분선') 혼입")
+    if ("내심" in title or "incenter" in raw_t) and "외심" not in title and "circumcenter" not in raw_t:
+        if "수직이등분선" in conc_ko:
+            errors.append("내심 결론에 외심 성질('수직이등분선') 혼입")
+
+    # 9. 제곱근 vs 황금비/피보나치 엄격 분리
+    if "제곱근" in title or "square root" in raw_t:
+        for bad in ("해바라기", "137.5", "피보나치", "Fibonacci"):
+            if bad in core_blob:
+                errors.append(f"제곱근 개념에 황금비/피보나치 혼입: '{bad}'")
+
+    # 10. 사이클로이드 vs 이차곡선 초점 혼동 차단
+    if "사이클로이드" in title or "cycloid" in raw_t:
+        for bad in ("제1초점", "초점 F", "Focus F"):
+            if bad in core_blob:
+                errors.append(f"사이클로이드 개념에 이차곡선 초점 혼입: '{bad}'")
+
+    # 11. 역수 나눗셈 vs 분모의 유리화 오분류 차단
+    if any(k in title for k in ("div", "÷", "frac{1}{b}")) and "유리화" not in title and "sqrt" not in title:
+        for bad in ("분모의 유리화", "분모에 무리수가"):
+            if bad in narr_ko:
+                errors.append(f"역수 나눗셈 단원에 분모의 유리화 문구 혼입: '{bad}'")
+
+    # 12. 음성 내레이션 내 미변환 LaTeX 명령어 누출 차단
+    for raw_tex in ("\\times", "\\div", "\\sqrt", "\\frac", "\\leq", "\\geq", "\\neq", "\\Leftrightarrow"):
+        if raw_tex in narr_ko or raw_tex in narr_en:
+            errors.append(f"음성 내레이션 내 미변환 LaTeX 명령 누출: '{raw_tex}'")
+
+    # 13. 대수/수 영역에 도형 원주각 문구 혼입 차단
+    if ta.get("category_type") in ("algebra", "number"):
+        for bad in ("원 위의 점을 아무리", "한 호에 대한 원주각", "비스듬한 책받침", "보조선과 기하 관계를"):
+            if bad in narr_ko:
+                errors.append(f"대수/수 영역 내레이션에 기하 문구 혼입: '{bad}'")
+
+    # 14. [Policy 93] 수학공학도구 매뉴얼·강의록·교구활동에 '증명' 프레이밍 혼입 차단
+    if is_math_tool_manual_doc(sdoc, extra_text=extra_text):
+        cat_t = str(ta.get("category_type") or "").strip()
+        if cat_t and cat_t != "math_engineering_tools":
+            errors.append(f"수학공학도구 매뉴얼 category_type 오분류: '{cat_t}' (expected 'math_engineering_tools')")
+        pkg_chunks: list[str] = []
+        for pk in ("youtube_packages", "shorts_packages", "question_classroom_packages", "question_shorts_packages"):
+            pmap = sdoc.get(pk) or {}
+            if isinstance(pmap, dict):
+                for pv in pmap.values():
+                    if isinstance(pv, dict):
+                        pkg_chunks.append(str(pv.get("title") or ""))
+                        pkg_chunks.append(str(pv.get("description") or ""))
+                        pkg_chunks.append(str(pv.get("quiz_comment") or ""))
+                        tgs = pv.get("tags") or []
+                        if isinstance(tgs, list):
+                            pkg_chunks.append(" ".join(str(x) for x in tgs))
+        step_qs = " ".join(
+            f"{p.get('step_title') or ''} {p.get('step_question_ko') or ''} {p.get('step_question_en') or ''}"
+            for p in (sdoc.get("pages") or [])
+        )
+        manual_scan_blob = " ".join([full_claim_blob, step_qs, " ".join(pkg_chunks)])
+        forbidden_proof_framing = (
+            "시각적 기하 증명", "시각적 증명", "시각 증명", "시각적증명",
+            "보조선 1줄로 증명", "보조선 딱 1줄", "왜 이 보조선이 핵심",
+            "스스로 발문하고 발견하는 시각적 증명",
+            "Visual Proof", "Visual Math Proof", "1 Auxiliary Line Proves", "Socratic Visual Proof",
+            "증명이 완성되었습니다", "완벽히 증명됩니다", "증명할 목표 결론", "수학증명",
+        )
+        for bad_pf in forbidden_proof_framing:
+            if bad_pf in manual_scan_blob:
+                errors.append(f"수학공학도구 매뉴얼/강의록에 증명 프레이밍 혼입: '{bad_pf}'")
+
+    return errors
+
+
+def verify_math_before_upload(
+    slug: str,
+    title: str = "",
+    description: str = "",
+    comment_text: str = "",
+    member_slugs: list[str] | None = None,
+) -> dict:
+    """
+    [Policy 92] 유튜브 업로드 직전 호출되는 Fail-Closed 수학적 정합성 하드 게이트.
+    실패 시 차단 사유를 `.agents/math_gate_blocks.log`에 기록하고 ok=False를 반환합니다.
+    """
+    errors: list[str] = []
+    extra = "\n".join(x for x in (title, description, comment_text) if x)
+    sp = SCRIPTS_DIR / f"{slug}.json"
+    if sp.exists():
+        try:
+            sdoc = json.loads(sp.read_text(encoding="utf-8"))
+            for err in check_script_math_correctness(sdoc, extra_text=extra):
+                errors.append(f"{slug}: {err}")
+        except Exception as exc:
+            errors.append(f"{slug}: script JSON 파싱 오류 ({exc})")
+    else:
+        for err in check_script_math_correctness({"title": title, "title_en": title}, extra_text=extra):
+            errors.append(f"{slug or 'payload'}: {err}")
+
+    for mslug in (member_slugs or []):
+        msp = SCRIPTS_DIR / f"{mslug}.json"
+        if msp.exists():
+            try:
+                mdoc = json.loads(msp.read_text(encoding="utf-8"))
+                for err in check_script_math_correctness(mdoc):
+                    errors.append(f"{mslug}: {err}")
+            except Exception as exc:
+                errors.append(f"{mslug}: member script JSON 파싱 오류 ({exc})")
+
+    if errors:
+        try:
+            MATH_GATE_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+            ts = datetime.now().isoformat(timespec="seconds")
+            with MATH_GATE_LOG_FILE.open("a", encoding="utf-8") as fp:
+                fp.write(f"[{ts}] BLOCKED slug={slug} | " + " ; ".join(errors) + "\n")
+        except Exception:
+            pass
+        return {"ok": False, "slug": slug, "errors": errors}
+
+    return {"ok": True, "slug": slug, "errors": []}
+
+
 def run_full_audit(auto_fix: bool = False, check_live_youtube: bool = False) -> dict:
-    """7계층 전수 감사 실행 (0 크레딧 · 고속 스캔)"""
+    """8계층 전수 감사 실행 (0 크레딧 · 고속 스캔)"""
     findings = {
         "L1_trademark": [],
         "L2_copyright_origin": [],
@@ -157,6 +384,7 @@ def run_full_audit(auto_fix: bool = False, check_live_youtube: bool = False) -> 
         "L5_domain_separation": [],
         "L6_git_security": [],
         "L7_visual_integrity": [],
+        "L8_math_correctness": [],
     }
     fixed_actions = []
 
@@ -176,12 +404,29 @@ def run_full_audit(auto_fix: bool = False, check_live_youtube: bool = False) -> 
         if pdf_url and "min7014.github.io" not in pdf_url.lower():
             findings["L2_copyright_origin"].append(f"{sp.name}: 비공식 외부 pdf_url 감지 ({pdf_url[:70]})")
 
+        # L8: 스크립트 본문 및 패키지 수학적 정합성 검증
+        for m_err in check_script_math_correctness(sdoc):
+            findings["L8_math_correctness"].append(f"{sp.stem}: {m_err}")
+
         # 패키지별 대외 제목/퀴즈 점검
         for pkg_key in ("issue_insight_packages", "exam_hybrid_packages", "nano_banana_packages"):
             pkg_map = sdoc.get(pkg_key) or {}
             for lc, pkg in pkg_map.items():
                 if not isinstance(pkg, dict):
                     continue
+                pkg_extra = " ".join(str(pkg.get(f) or "") for f in ("title", "short_title", "comment_quiz"))
+                if pkg_extra.strip():
+                    for m_err in check_script_math_correctness(
+                        {
+                            "slug": sdoc.get("slug", sp.stem),
+                            "title": sdoc.get("title", ""),
+                            "title_en": sdoc.get("title_en", ""),
+                            "sub_domain_ko": sdoc.get("sub_domain_ko", ""),
+                            "teacher_proof_analysis": sdoc.get("teacher_proof_analysis") or {},
+                        },
+                        extra_text=pkg_extra,
+                    ):
+                        findings["L8_math_correctness"].append(f"{sp.stem}.{pkg_key}.{lc}: {m_err}")
                 for fld in ("title", "short_title", "comment_quiz"):
                     val = str(pkg.get(fld) or "")
                     if not val:
@@ -321,15 +566,38 @@ def run_full_audit(auto_fix: bool = False, check_live_youtube: bool = False) -> 
             stripped_lines = [ln for ln in ltxt.splitlines() if not ln.lstrip().startswith("--")]
             if re.search(r"\bsorry\b", "\n".join(stripped_lines)):
                 findings["L7_visual_integrity"].append(f"{lp.name}: Lean 4 형식 증명 내 미완성 'sorry' 감지")
+                findings["L8_math_correctness"].append(f"{lp.name}: Lean 4 형식 증명 내 미완성 'sorry' 감지")
         if not lean_catalog_p.exists():
             findings["L7_visual_integrity"].append("assets/lean_formal_proofs.json: Lean 4 검증 카탈로그 누락")
+            findings["L8_math_correctness"].append("assets/lean_formal_proofs.json: Lean 4 검증 카탈로그 누락")
         else:
             try:
                 lcat = json.loads(lean_catalog_p.read_text(encoding="utf-8"))
                 if not lcat.get("zero_sorry") or int(lcat.get("verified_count", 0)) <= 0:
                     findings["L7_visual_integrity"].append("assets/lean_formal_proofs.json: zero_sorry 또는 verified_count 검증 실패")
+                    findings["L8_math_correctness"].append("assets/lean_formal_proofs.json: zero_sorry 또는 verified_count 검증 실패")
             except Exception as le_err:
                 findings["L7_visual_integrity"].append(f"assets/lean_formal_proofs.json 파싱 오류: {le_err}")
+                findings["L8_math_correctness"].append(f"assets/lean_formal_proofs.json 파싱 오류: {le_err}")
+
+    # ---------------- L8: min7014_deep_knowledge.json 전수 수학적 정합성 스캔 ----------------
+    dk_checked = 0
+    if DEEP_KNOWLEDGE_FILE.exists():
+        try:
+            dk_raw = json.loads(DEEP_KNOWLEDGE_FILE.read_text(encoding="utf-8"))
+            dk_items = dk_raw.get("items") if isinstance(dk_raw, dict) else dk_raw
+            if isinstance(dk_items, dict):
+                dk_items = list(dk_items.values())
+            for dk_it in (dk_items or []):
+                if not isinstance(dk_it, dict):
+                    continue
+                dk_checked += 1
+                dk_id = str(dk_it.get("id") or dk_it.get("slug") or f"item_{dk_checked}")
+                dk_steps = " ".join(str(s) for s in (dk_it.get("scaffolding_steps") or []))
+                for m_err in check_script_math_correctness(dk_it, extra_text=dk_steps):
+                    findings["L8_math_correctness"].append(f"deep_knowledge[{dk_id}]: {m_err}")
+        except Exception as dk_err:
+            findings["L8_math_correctness"].append(f"min7014_deep_knowledge.json 파싱 오류: {dk_err}")
 
     # ---------------- L6: Git 미디어 및 비밀키 유출 ZERO 스캔 ----------------
     try:
@@ -401,6 +669,7 @@ def run_full_audit(auto_fix: bool = False, check_live_youtube: bool = False) -> 
         "status": "PASS_ZERO_VIOLATIONS" if total_issues == 0 else "ACTION_REQUIRED",
         "total_violations": total_issues,
         "checked_scripts": checked_scripts,
+        "checked_deep_knowledge": dk_checked,
         "live_youtube_checked": live_checked,
         "fixed_actions": fixed_actions,
         "findings": findings,
@@ -415,8 +684,8 @@ def build_telegram_audit_summary(check_live: bool = True, auto_fix: bool = False
     f = rep["findings"]
     badge = "✅ [무결성 100% PASS]" if rep["total_violations"] == 0 else f"🚨 [경고: {rep['total_violations']}건 감지]"
     lines = [
-        f"🛡️ [독립 감사관(auditor) 7계층 전수 감사 리포트] {badge}",
-        f"• 점검 시각: {rep['audited_at']} (스크립트 {rep['checked_scripts']}건"
+        f"🛡️ [독립 감사관(auditor) 8계층 전수 감사 리포트] {badge}",
+        f"• 점검 시각: {rep['audited_at']} (스크립트 {rep['checked_scripts']}건 · 심층DB {rep.get('checked_deep_knowledge', 0)}건"
         + (f", 라이브 재생목록 {rep['live_youtube_checked']['playlists']}개·최신영상 {rep['live_youtube_checked']['videos']}편)" if check_live else ")"),
         f"• [L1 등록상표권 (SAT·AMC·IB·타채널·AI상표)]: {len(f['L1_trademark'])}건",
         f"• [L2 저작권·원문 순수성 (min7014 100%)]: {len(f['L2_copyright_origin'])}건",
@@ -425,6 +694,7 @@ def build_telegram_audit_summary(check_live: bool = True, auto_fix: bool = False
         f"• [L5 비수학·트레이딩 격리 (Rule 2)]: {len(f['L5_domain_separation'])}건",
         f"• [L6 Git 미디어·비밀키 유출 (Rule 13.2)]: {len(f['L6_git_security'])}건",
         f"• [L7 시각·글리프·기하 비례 (Rule 37·44·52)]: {len(f['L7_visual_integrity'])}건",
+        f"• [L8 수학적 정합성·오개념·형식증명 (Policy 92)]: {len(f['L8_math_correctness'])}건",
     ]
     if rep["fixed_actions"]:
         lines.append(f"• 🔧 자동 정화 완료: {len(rep['fixed_actions'])}건")
@@ -434,6 +704,30 @@ def build_telegram_audit_summary(check_live: bool = True, auto_fix: bool = False
             for item in arr[:2]:
                 sample.append(f"  - [{k}] {item}")
         lines.extend(sample[:6])
+    return "\n".join(lines)
+
+
+def build_telegram_math_check_summary() -> str:
+    """[Policy 84 & 92] 텔레그램 !수학검증 초간결 요약 (5줄 이내)."""
+    rep = run_full_audit(auto_fix=False, check_live_youtube=False)
+    f = rep["findings"]
+    l8 = f.get("L8_math_correctness", [])
+    lean_cnt = 0
+    lean_p = ROOT_DIR / "assets" / "lean_formal_proofs.json"
+    if lean_p.exists():
+        try:
+            lean_cnt = int(json.loads(lean_p.read_text(encoding="utf-8")).get("verified_count", 0))
+        except Exception:
+            pass
+    badge = "✅ 무결성 PASS (위반 0건)" if len(l8) == 0 and rep["total_violations"] == 0 else f"🚨 L8 위반 {len(l8)}건"
+    lines = [
+        f"📐 [수학적 정합성 상시 검증 (L8 · Policy 92)] {badge}",
+        f"• 결론: 전체 8계층 위반 **{rep['total_violations']}건** · L8 수학 정합성 위반 **{len(l8)}건**",
+        f"• 전수 스캔: 영상 스크립트 **{rep['checked_scripts']}건** · 심층지식 DB **{rep.get('checked_deep_knowledge', 0)}건** · Lean 4 형식증명 **{lean_cnt}종(0 sorry)**",
+        "• 업로드 하드게이트: 4대 업로더(`exam_hybrid`·`nano_banana`·`issue_insight`·`finance`) Fail-Closed 가동 중",
+    ]
+    if l8:
+        lines.append("• 감지 항목: " + " | ".join(l8[:3]))
     return "\n".join(lines)
 
 

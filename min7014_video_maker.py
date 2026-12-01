@@ -1077,11 +1077,45 @@ def compute_pedagogical_scene_ranges(total_pages, max_scenes=60):
     return scenes
 
 
+MATH_TOOL_MANUAL_SLUGS = {
+    "2018092501", "2019062401", "2019062801", "2019072302",
+    "2021042603", "2021042604", "2021042605", "2021042606", "2021042607",
+    "2021042608", "2021042609", "2021042610", "2021042611", "2021042612",
+    "2021042613", "2021042614", "2021042615", "2021042616", "2021042617",
+    "2021042618", "2025020701", "math20220527001",
+}
+
+
+def is_math_tool_manual_topic(title: str = "", sub_domain_ko: str = "", slug: str = "", sdoc: dict | None = None) -> bool:
+    """
+    주제가 '순수 수학 정리의 증명'이 아니라 '수학공학도구(GeoGebra·AlgeoMath·TikZ·MathLab) 실습 매뉴얼·강의록·제작법·교구 활동'인지 판별합니다.
+    """
+    if sdoc and isinstance(sdoc, dict):
+        slug = slug or str(sdoc.get("slug") or "")
+        title = title or str(sdoc.get("title") or "")
+        sub_domain_ko = sub_domain_ko or str(sdoc.get("sub_domain_ko") or "")
+        tpa_cat = (sdoc.get("teacher_proof_analysis") or {}).get("category_type", "")
+        if tpa_cat == "math_engineering_tools":
+            return True
+    sl = str(slug or "").strip()
+    if sl.startswith("20210426") or sl in MATH_TOOL_MANUAL_SLUGS:
+        return True
+    if "공학도구" in str(sub_domain_ko or ""):
+        return True
+    tl = str(title or "").lower()
+    tool_kws = (
+        "수학공학도구", "공학도구", "매뉴얼", "메뉴얼", "사용법", "제작법",
+        "강의록", "직무연수", "algeomath", "알지오매스", "geogebra", "지오지브라",
+        "tikz", "mathlab", "소수카드", "활용한 게임",
+    )
+    return any(k in tl for k in tool_kws)
+
+
 def _analyze_min7014_topic_as_mathteacher_core(title: str, sub_domain_ko: str = "", breadcrumb: str = ""):
     """
     [수석 수학교사(mathteacher) 에이전트의 24대 유형별 정밀 증명·수업 분석기 (v7.0)]
     주제 제목과 단원 경로를 분석하여:
-      1) category_type ('geometry' | 'algebra' | 'number' | 'fractal_curve' | 'space_3d' | 'calculus_trig')
+      1) category_type ('geometry' | 'algebra' | 'number' | 'fractal_curve' | 'space_3d' | 'calculus_trig' | 'math_engineering_tools')
       2) hypothesis_ko (출발 가정·정의 조건)
       3) conclusion_ko (최종 결론·목표 성질)
       4) auxiliary_line_ko (폴리아 제1보조선 또는 핵심 대수·수직선 발상)
@@ -1094,6 +1128,29 @@ def _analyze_min7014_topic_as_mathteacher_core(title: str, sub_domain_ko: str = 
     b = (breadcrumb or "").strip()
     blob = f"{t} {sub_domain_ko} {b}"
     ko_t, _ = split_bilingual_title(t)
+
+    # -1. [최우선 분기] 수학공학도구 매뉴얼 · 강의록 · 제작법 · 교구 활동 게임 (증명 오분류 원천 차단)
+    if is_math_tool_manual_topic(t, sub_domain_ko):
+        is_game = "게임" in t or "소수카드" in t or "game" in t.lower()
+        if is_game:
+            return {
+                "category_type": "math_engineering_tools",
+                "hypothesis_ko": f"[수학 교구·탐구 활동 가이드] '{ko_t or t}'의 기본 규칙과 카드·매개변수 구성을 익히며 탐구 활동을 시작하는 실습 조건",
+                "conclusion_ko": f"[실전 수개념 탐구 활동 완성] '{ko_t or t}'의 활동 절차를 따라 소수·합성수 분해와 전략적 사고를 체험적으로 익히는 실습 목표",
+                "auxiliary_line_ko": "활동 규칙, 카드 조합 제약 조건, 수 체계 분해 전략을 단계별 실습 절차로 구조화하는 가이드",
+                "proof_logic_ko": "단순 암기식 문제풀이가 아니라 교구·카드 활동 규칙을 직접 실행하며 수의 성질을 체득하는 체험형 실습 원리",
+                "misconception_ko": "활동 규칙을 무작정 외우기보다, 소수와 합성수의 곱셈 분해 원리를 매 턴마다 직접 확인하며 전략을 세워 보세요.",
+                "what_if_not_ko": "카드 수의 범위나 승리 규칙을 바꾸면(What-If-Not) 어떤 새로운 수론적 필승 전략이 나타날까요?"
+            }
+        return {
+            "category_type": "math_engineering_tools",
+            "hypothesis_ko": f"[보편적 수학공학도구 & MathLab 실습 매뉴얼] '{ko_t or t}'의 수학적 대상(점·선분·원·함수·매개변수)과 기하 구속 조건을 설정하는 출발 단계",
+            "conclusion_ko": f"[동적 작도 및 시뮬레이션 구현 완성] 자체 제작 MathLab 및 모든 수학공학도구에서 동일하게 작동하는 '{ko_t or t}' 실습 모델을 완성하는 목표",
+            "auxiliary_line_ko": "기하 구속 조건(교점·수선·평행선·중점·자취), 동적 매개변수 슬라이더 제어, 또는 수식·스크립트 연동 설계",
+            "proof_logic_ko": "특정 소프트웨어의 메뉴 위치 암기가 아니라 '자유점과 구속점의 관계, 매개변수 연속 변화(Dragging), 자취 생성'이라는 보편적 수학공학 원리로 도형과 함수가 깨지지 않게 구현하는 실습 과정",
+            "misconception_ko": "눈대중으로 점을 찍거나 특정 버튼만 외우지 말고, 어떤 수학공학도구(MathLab, 알지오매스, 지오지브라 등)에서도 드래그 테스트를 통과하는 정확한 구속 조건으로 설계해야 합니다.",
+            "what_if_not_ko": "매개변수 범위나 구속 조건을 실시간으로 드래그해 바꾸면(What-If-Not) 작도 결과와 자취는 어떻게 달라질까요?"
+        }
 
     # 0. 특수 직각삼각형 (직각이등변삼각형 1:1:√2 및 30-60-90도 삼각형 1:√3:2)
     if "직각이등변삼각형" in blob or "Isosceles Right Triangle" in blob or "45도 삼각비" in blob or "45 degree" in blob.lower():
@@ -1929,6 +1986,35 @@ def analyze_min7014_topic_as_mathteacher(title: str, sub_domain_ko: str = "", br
     ko_t, en_t = split_bilingual_title(title or "")
     en_topic = internationalize_math_english_text(en_t or ko_t or "this theorem")
 
+    if is_math_tool_manual_topic(title, sub_domain_ko):
+        res.update({
+            "category_type": "math_engineering_tools",
+            "hypothesis_ko": res.get("hypothesis_ko") or f"[보편적 수학공학도구 & MathLab 실습 매뉴얼] '{ko_t or title}'의 수학적 대상과 기하 구속 조건 설정",
+            "conclusion_ko": res.get("conclusion_ko") or f"[동적 작도 및 시뮬레이션 구현 완성] '{ko_t or title}' 실습 모델 완성",
+            "auxiliary_line_ko": res.get("auxiliary_line_ko") or "기하 구속 조건(교점·수선·평행선·중점·자취), 동적 매개변수 슬라이더 제어",
+            "proof_logic_ko": res.get("proof_logic_ko") or "특정 소프트웨어 메뉴 암기가 아니라 자유점·구속점·매개변수 원리로 동적 모델을 구현하는 실습 과정",
+            "misconception_ko": res.get("misconception_ko") or "눈대중으로 점을 찍지 말고 정확한 기하 구속 조건으로 설계해야 드래그 테스트를 통과합니다.",
+            "what_if_not_ko": res.get("what_if_not_ko") or "매개변수 범위나 구속 조건을 드래그해 바꾸면(What-If-Not) 작도 결과는 어떻게 달라질까요?",
+        })
+        en_fields = {
+            "hypothesis_en": f"[Universal Mathematical Engineering & MathLab Manual] Tool-agnostic geometric objects, algebraic expressions, and dynamic parameters for '{en_topic}'",
+            "conclusion_en": f"[Tool-Agnostic Dynamic Mathematical Construction] Interactive construction and live simulation of '{en_topic}' via universal geometric constraints and scripting",
+            "auxiliary_line_en": "Apply universal geometric constraints (intersections, perpendiculars, parallels, conic foci), dynamic parameter sliders, or scripting commands",
+            "proof_logic_en": "Rather than memorizing software-specific menus, encoding mathematical definitions as dynamic constraints ensures dragging any free point preserves the construction across any math engineering tool (MathLab, AlgeoMath, or GeoGebra)",
+            "misconception_en": "Never place points by visual estimation—always use exact mathematical constraints (intersection, perpendicular, focus-directrix, or parameter expressions) so the construction passes the Dragging Test in any environment",
+            "what_if_not_en": "What new locus or dynamical behavior emerges when we animate the parameter or adjust the geometric constraint?"
+        }
+        res.update(en_fields)
+        res.update({
+            "duval_deconstruction_ko": f"[동적 작도 요소 분해 & 매개변수 매핑] '{ko_t or title}'의 자유점·구속점·수식 대상을 단계별 실습 절차로 구조화",
+            "duval_deconstruction_en": f"[Dynamic Construction Decomposition] Structure free points, constraints, and parameters for '{en_topic}' step by step",
+            "mariotti_invariance_ko": f"[드래그 테스트 불변성 원리] 자유점을 움직여도 구속 조건에 의해 작도 구조가 무너지지 않는 동적 모델 구현",
+            "mariotti_invariance_en": f"[Dynamic Dragging Test Principle] Ensure the interactive construction holds intact while dragging free points",
+            "hanna_explanatory_why_ko": f"[실습 매뉴얼 원리 안내] 단순 버튼 따라하기를 넘어 왜 해당 구속 조건과 매개변수 설정이 필요한지 원리 체득",
+            "hanna_explanatory_why_en": f"[Guided Construction Rationale] Understand why each constraint and parameter is required beyond memorizing tool menus",
+        })
+        return res
+
     if "직각이등변삼각형" in blob or "isosceles right triangle" in blob_l or "45도" in blob:
         en_fields = {
             "hypothesis_en": "An isosceles right triangle ABC with ∠C = 90° and equal legs AC = BC = a (obtained by drawing one diagonal of a square)",
@@ -2040,18 +2126,18 @@ def analyze_min7014_topic_as_mathteacher(title: str, sub_domain_ko: str = "", br
     elif any(k in blob_l for k in ("mathlab", "algeomath", "알지오매스", "geogebra", "지오지브라", "공학도구", "체크박스", "이벤트 만들기", "텍스트 만들기", "경사하강법", "gradient descent", "slope field", "방향장")):
         res.update({
             "category_type": "math_engineering_tools",
-            "hypothesis_ko": f"[보편적 수학공학도구 & 자체 제작 MathLab 실습 환경] 특정 프로그램에 얽매이지 않고 '{ko_t or title}'의 수학적 대상(점·선분·원·이차곡선·함수·매개변수)과 기하 구속 조건을 설정",
-            "conclusion_ko": f"[보편적 동적 기하 & 시뮬레이션 완성] 자체 제작 MathLab(min7014.github.io/2025/mathlab.html) 및 모든 수학공학도구에서 공통으로 작동하는 수학적 원리로 '{ko_t or title}'의 불변량·자취·최적화 해를 실시간 검증",
+            "hypothesis_ko": f"[보편적 수학공학도구 & MathLab 실습 매뉴얼] 특정 프로그램에 얽매이지 않고 '{ko_t or title}'의 수학적 대상(점·선분·원·이차곡선·함수·매개변수)과 기하 구속 조건을 설정",
+            "conclusion_ko": f"[보편적 동적 기하 & 시뮬레이션 완성] 자체 제작 MathLab(min7014.github.io/2025/mathlab.html) 및 모든 수학공학도구에서 공통으로 작동하는 원리로 '{ko_t or title}' 실습 모델을 구현",
             "auxiliary_line_ko": "기하 구속 조건(교점·수선·평행선·중점·각이등분선·초점 정의), 동적 매개변수 제어, 또는 방향장(SlopeField)/경사하강법 반복 벡터 작도",
-            "proof_logic_ko": "특정 프로그램의 메뉴 암기가 아니라 '자유점과 구속점의 관계, 매개변수 연속 변화(Dragging), 반복 수열과 자취 생성'이라는 보편적 수학공학 원리를 통해 대수 수식과 기하 자취가 100% 일치함을 시각적으로 규명",
-            "misconception_ko": "특정 소프트웨어 버튼 위치만 외우거나 눈대중으로 점을 찍지 말고, 어떤 수학공학도구(자체 MathLab, 오픈소스 JSXGraph/Python, 알지오매스, 지오지브라 등)에서도 동일하게 성립하는 '기하학적 정의와 구속 조건'으로 설계해야 드래그해도 도형이 깨지지 않습니다",
+            "proof_logic_ko": "특정 프로그램의 메뉴 암기가 아니라 '자유점과 구속점의 관계, 매개변수 연속 변화(Dragging), 반복 수열과 자취 생성'이라는 보편적 수학공학 원리로 대수 수식과 기하 작도를 구현하는 실습 과정",
+            "misconception_ko": "특정 소프트웨어 버튼 위치만 외우거나 눈대중으로 점을 찍지 말고, 어떤 수학공학도구(자체 MathLab, 알지오매스, 지오지브라 등)에서도 동일하게 성립하는 '기하학적 정의와 구속 조건'으로 설계해야 드래그해도 도형이 깨지지 않습니다",
             "what_if_not_ko": "매개변수 범위나 초기 점의 위치를 실시간으로 드래그하여 바꾸면(What-If-Not) 자취와 수렴 경로가 어떻게 달라질까요?",
         })
         en_fields = {
-            "hypothesis_en": f"[Universal Mathematical Engineering & MathLab Environment] Tool-agnostic geometric objects, algebraic expressions, and dynamic parameters for '{en_topic}'",
-            "conclusion_en": f"[Tool-Agnostic Dynamic Mathematical Simulation] Interactive construction and live verification of '{en_topic}' via universal geometric constraints and algorithmic scripting",
+            "hypothesis_en": f"[Universal Mathematical Engineering & MathLab Manual] Tool-agnostic geometric objects, algebraic expressions, and dynamic parameters for '{en_topic}'",
+            "conclusion_en": f"[Tool-Agnostic Dynamic Mathematical Simulation] Interactive construction and live simulation of '{en_topic}' via universal geometric constraints and algorithmic scripting",
             "auxiliary_line_en": "Apply universal geometric constraints (intersections, perpendiculars, parallels, conic foci), dynamic parameter sliders, or vector slope fields and gradient descent steps",
-            "proof_logic_en": "Rather than memorizing software-specific menus, encoding pure mathematical definitions as dynamic constraints ensures that dragging any free point preserves the invariant theorem across any math engineering tool (MathLab, JSXGraph, Python, AlgeoMath, or GeoGebra)",
+            "proof_logic_en": "Rather than memorizing software-specific menus, encoding pure mathematical definitions as dynamic constraints ensures that dragging any free point preserves the construction across any math engineering tool (MathLab, JSXGraph, Python, AlgeoMath, or GeoGebra)",
             "misconception_en": "Never place points by visual estimation—always use exact mathematical constraints (intersection, perpendicular, focus-directrix, or sequence expressions) so the construction passes the Dragging Test in any environment",
             "what_if_not_en": "What new locus or dynamical behavior emerges when we animate the parameter or generalize the differential/geometric condition?"
         }
@@ -2150,26 +2236,59 @@ def upgrade_all_international_english_scripts() -> dict:
         ct_ko_short = _smart_concise_topic_title(latex_to_unicode_title(ko_t), max_len=34, lang="ko")
         ct_en_short = _smart_concise_topic_title(concise_en_full, max_len=40, lang="en")
 
+        is_tm = (tpa.get("category_type") == "math_engineering_tools") or is_math_tool_manual_topic(sdoc=sdoc)
         if "youtube_packages" in sdoc:
             if "ko" in sdoc["youtube_packages"]:
-                sdoc["youtube_packages"]["ko"]["title"] = f"🔥 공식 외우지 마세요! 눈으로 보자마자 깨치는 {ct_ko_long} | 시각적 증명 @min7014_ai"[:98]
+                sdoc["youtube_packages"]["ko"]["title"] = (
+                    f"🛠️ {ct_ko_long} — 따라 하며 익히는 수학공학도구 실습 매뉴얼 | @min7014_ai"[:98]
+                    if is_tm
+                    else f"🔥 공식 외우지 마세요! 눈으로 보자마자 깨치는 {ct_ko_long} | 시각적 증명 @min7014_ai"[:98]
+                )
             if "en" in sdoc["youtube_packages"]:
-                sdoc["youtube_packages"]["en"]["title"] = f"✨ Beyond Rote Formulas! {ct_en_long} Visual Proof | @min7014_ai"[:98]
+                sdoc["youtube_packages"]["en"]["title"] = (
+                    f"🛠️ {ct_en_long} — Interactive Math Tool Guide | @min7014_ai"[:98]
+                    if is_tm
+                    else f"✨ Beyond Rote Formulas! {ct_en_long} Visual Proof | @min7014_ai"[:98]
+                )
         if "question_youtube_packages" in sdoc:
             if "ko" in sdoc["question_youtube_packages"]:
-                sdoc["question_youtube_packages"]["ko"]["title"] = f"❓ 왜 항상 성립할까? 공식 너머의 필연적 이유 | {ct_ko_long} @min7014_ai"[:98]
+                sdoc["question_youtube_packages"]["ko"]["title"] = (
+                    f"🛠️ 원리로 배우는 동적 작도 설계 | {ct_ko_long} @min7014_ai"[:98]
+                    if is_tm
+                    else f"❓ 왜 항상 성립할까? 공식 너머의 필연적 이유 | {ct_ko_long} @min7014_ai"[:98]
+                )
             if "en" in sdoc["question_youtube_packages"]:
-                sdoc["question_youtube_packages"]["en"]["title"] = f"❓ Why Does This Hold? Pause & Think Before the Formula! | {ct_en_long} @min7014_ai"[:98]
+                sdoc["question_youtube_packages"]["en"]["title"] = (
+                    f"🛠️ Guided Math Tool Design | {ct_en_long} @min7014_ai"[:98]
+                    if is_tm
+                    else f"❓ Why Does This Hold? Pause & Think Before the Formula! | {ct_en_long} @min7014_ai"[:98]
+                )
         if "shorts_packages" in sdoc:
             if "ko" in sdoc["shorts_packages"]:
-                sdoc["shorts_packages"]["ko"]["title"] = f"⚡ 공식 암기 끝! {ct_ko_short} 1분 시각 직관 해법 #Shorts #수학 | @min7014_ai"[:98]
+                sdoc["shorts_packages"]["ko"]["title"] = (
+                    f"🛠️ 메뉴 암기 ZERO! {ct_ko_short} 45초 실습 매뉴얼 #Shorts #수학공학도구 | @min7014_ai"[:98]
+                    if is_tm
+                    else f"⚡ 공식 암기 끝! {ct_ko_short} 1분 시각 직관 해법 #Shorts #수학 | @min7014_ai"[:98]
+                )
             if "en" in sdoc["shorts_packages"]:
-                sdoc["shorts_packages"]["en"]["title"] = f"⚡ No Memorization! {ct_en_short} Visual Proof #Shorts #Math | @min7014_ai"[:98]
+                sdoc["shorts_packages"]["en"]["title"] = (
+                    f"🛠️ No Menu Rote! {ct_en_short} Interactive Tool Guide #Shorts #MathLab | @min7014_ai"[:98]
+                    if is_tm
+                    else f"⚡ No Memorization! {ct_en_short} Visual Proof #Shorts #Math | @min7014_ai"[:98]
+                )
         if "question_shorts_packages" in sdoc:
             if "ko" in sdoc["question_shorts_packages"]:
-                sdoc["question_shorts_packages"]["ko"]["title"] = f"❓ 공식 쓰기 전 3초만 멈춰보세요! {ct_ko_short} #Shorts #질문수학 | @min7014_ai"[:98]
+                sdoc["question_shorts_packages"]["ko"]["title"] = (
+                    f"🛠️ 어떤 구속 조건으로 작도할까? {ct_ko_short} #Shorts #수학공학도구 | @min7014_ai"[:98]
+                    if is_tm
+                    else f"❓ 공식 쓰기 전 3초만 멈춰보세요! {ct_ko_short} #Shorts #질문수학 | @min7014_ai"[:98]
+                )
             if "en" in sdoc["question_shorts_packages"]:
-                sdoc["question_shorts_packages"]["en"]["title"] = f"❓ Pause 3 Seconds! Why Does {ct_en_short} Hold? #Shorts #Math | @min7014_ai"[:98]
+                sdoc["question_shorts_packages"]["en"]["title"] = (
+                    f"🛠️ Design First! How to Build {ct_en_short}? #Shorts #MathLab | @min7014_ai"[:98]
+                    if is_tm
+                    else f"❓ Pause 3 Seconds! Why Does {ct_en_short} Hold? #Shorts #Math | @min7014_ai"[:98]
+                )
 
         p.write_text(json.dumps(sdoc, ensure_ascii=False, indent=2), encoding="utf-8")
         updated_scripts += 1
@@ -2289,6 +2408,9 @@ def auto_generate_page_explanations(doc, item_meta, scene_ranges=None):
     t_analysis = analyze_min7014_topic_as_mathteacher(raw_title, sub_ko, breadcrumb)
     cat_type = t_analysis.get("category_type", "geometry")
     is_alg_num = cat_type in ("algebra", "number")
+    is_tool_manual = (cat_type == "math_engineering_tools") or is_math_tool_manual_topic(
+        raw_title, sub_ko, (item_meta or {}).get("slug", "")
+    )
     hyp_ko = clean_math_for_speech_ko(t_analysis.get("hypothesis_ko") or "")
     conc_ko = clean_math_for_speech_ko(t_analysis.get("conclusion_ko") or "")
     aux_ko = clean_math_for_speech_ko(t_analysis.get("auxiliary_line_ko") or "")
@@ -2297,11 +2419,11 @@ def auto_generate_page_explanations(doc, item_meta, scene_ranges=None):
     win_ko = clean_math_for_speech_ko(t_analysis.get("what_if_not_ko") or "")
 
     color_desc_ko = {
-        "red": "붉은색 목표 결론 및 핵심 등식 강조",
-        "blue": "파란색 출발 가정 및 기준 조건 제시",
-        "green": "초록색 핵심 연결 고리 및 분할 과정",
-        "purple": "주황·보라색 핵심 대응 관계 강조",
-        "default": "단계별 수학적 추론 및 증명 전개",
+        "red": "붉은색 최종 실행·완성 강조" if is_tool_manual else "붉은색 목표 결론 및 핵심 등식 강조",
+        "blue": "파란색 기본 대상 및 조건 설정" if is_tool_manual else "파란색 출발 가정 및 기준 조건 제시",
+        "green": "초록색 구속 조건·매개변수 연결" if is_tool_manual else "초록색 핵심 연결 고리 및 분할 과정",
+        "purple": "주황·보라색 동적 연동 관계 강조" if is_tool_manual else "주황·보라색 핵심 대응 관계 강조",
+        "default": "단계별 수학공학도구 실습 및 동적 작도 전개" if is_tool_manual else "단계별 수학적 추론 및 증명 전개",
     }
 
     pages_out = []
@@ -2363,37 +2485,101 @@ def auto_generate_page_explanations(doc, item_meta, scene_ranges=None):
                 focus_desc = f"증명 도형 단계별 작도 ({c_ko})"
 
         if s_num == 1:
-            step_title = "도입 · 출발 조건(가정)과 목표 결론 읽기 (Notice & Wonder)"
-            step_q_ko = f"❓ [출발 질문] {clean_title_ko}에서 주어진 출발 조건은 무엇이고, 우리가 증명할 목표 결론은 무엇일까요?"
-            step_q_en = f"❓ [Opening Question] What is the starting condition and target conclusion in {clean_title_en}?"
-            exp_ko = (
-                f"1단계입니다. 오늘 함께 탐구할 주제는 {clean_title_ko}입니다. "
-                f"결과 공식을 먼저 외우기 전에 출발 조건부터 정확히 짚어 볼까요? "
-                f"이 주제의 출발점은 {hyp_ko}입니다. 왜 이 조건에서 {conc_ko}이 필연적으로 성립하는지 한 단계씩 증명해 봅시다."
-            )
-            exp_en = (
-                f"Step 1. Today we explore {clean_title_en} through a step-by-step visual proof. "
-                f"Before memorizing the final result, let us examine our starting condition and see why it inevitably leads to the conclusion."
-            )
+            if is_tool_manual:
+                step_title = "도입 · 실습 목표와 동적 도구 환경 설정"
+                step_q_ko = f"🛠️ [실습 출발 질문] {clean_title_ko}을(를) 어떤 수학적 구속 조건과 매개변수로 구현할까요?"
+                step_q_en = f"🛠️ [Manual Opening] What geometric constraints and parameters build {clean_title_en}?"
+                exp_ko = (
+                    f"1단계입니다. 오늘 함께 실습할 매뉴얼 주제는 {clean_title_ko}입니다. "
+                    f"단순히 메뉴 버튼 위치만 따라 누르기 전에 설계 구조부터 먼저 살펴볼까요? "
+                    f"이번 실습의 출발점은 {hyp_ko}입니다. "
+                    f"지금부터 1단계씩 따라 하며 {conc_ko}을(를) 직접 구현해 봅시다."
+                )
+                exp_en = (
+                    f"Step 1. Today we follow a hands-on construction guide for {clean_title_en}. "
+                    f"Before memorizing software menus, let us review the underlying mathematical objects and dynamic constraints step by step."
+                )
+            else:
+                step_title = "도입 · 출발 조건(가정)과 목표 결론 읽기 (Notice & Wonder)"
+                step_q_ko = f"❓ [출발 질문] {clean_title_ko}에서 주어진 출발 조건은 무엇이고, 우리가 증명할 목표 결론은 무엇일까요?"
+                step_q_en = f"❓ [Opening Question] What is the starting condition and target conclusion in {clean_title_en}?"
+                exp_ko = (
+                    f"1단계입니다. 오늘 함께 탐구할 주제는 {clean_title_ko}입니다. "
+                    f"결과 공식을 먼저 외우기 전에 출발 조건부터 정확히 짚어 볼까요? "
+                    f"이 주제의 출발점은 {hyp_ko}입니다. 왜 이 조건에서 {conc_ko}이 필연적으로 성립하는지 한 단계씩 증명해 봅시다."
+                )
+                exp_en = (
+                    f"Step 1. Today we explore {clean_title_en} through a step-by-step visual proof. "
+                    f"Before memorizing the final result, let us examine our starting condition and see why it inevitably leads to the conclusion."
+                )
         elif s_num == num_scenes:
-            step_title = "완결 · 증명 완성(Q.E.D.) 및 조건 변형 확장 (What-If-Not)"
-            step_q_ko = f"🔀 [조건 변형 질문] {win_ko}"
-            step_q_en = "🔀 [What-If-Not] How does this mathematical principle evolve if we modify or generalize its conditions?"
-            exp_ko = (
-                f"마지막 {s_num}단계, 증명이 완성되었습니다! "
-                f"출발 조건이었던 {hyp_ko}에서 시작해, {aux_ko}을 거쳐, {conc_ko}이 성립함을 명확하게 확인했습니다. "
-                f"여기서 꼭 기억해야 할 핵심 포인트는, {misc_ko} "
-                f"마지막으로 한 걸음 더 깊이 질문해 보세요. {win_ko} "
-                f"오늘 시각적 증명으로 공식 암기 없이 원리를 깨우치셨다면 지금 바로 구독과 좋아요를 눌러 1,113개 시각적 수학 증명 시리즈를 놓치지 마세요! 설명란의 수학자료실 원문과 연속 정주행 마스터클래스도 이어서 확인해 보세요!"
-            )
-            exp_en = translate_text_google_gtx(exp_ko, "en")
+            if is_tool_manual:
+                step_title = "완결 · 동적 실습 모델 완성 및 응용 확장 (What-If-Not)"
+                step_q_ko = f"🔀 [실습 변형 질문] {win_ko}"
+                step_q_en = "🔀 [What-If-Not] How does this interactive construction evolve if we vary the parameters or constraints?"
+                exp_ko = (
+                    f"마지막 {s_num}단계, 동적 수학공학도구 실습 모델이 완성되었습니다! "
+                    f"{hyp_ko}에서 출발해 {aux_ko} 구성을 거쳐 {conc_ko}을(를) 깔끔하게 구현했습니다. "
+                    f"실습할 때 꼭 기억할 핵심 포인트는, {misc_ko} "
+                    f"한 걸음 더 나아가 실험해 보세요. {win_ko} "
+                    f"오늘 실습 가이드가 도움이 되셨다면 구독과 좋아요를 눌러 수학공학도구·동적 기하 실습 시리즈를 계속 만나보세요! 설명란의 수학자료실 원문과 MathLab 실습실도 바로 이용해 보세요!"
+                )
+                exp_en = translate_text_google_gtx(exp_ko, "en")
+            else:
+                step_title = "완결 · 증명 완성(Q.E.D.) 및 조건 변형 확장 (What-If-Not)"
+                step_q_ko = f"🔀 [조건 변형 질문] {win_ko}"
+                step_q_en = "🔀 [What-If-Not] How does this mathematical principle evolve if we modify or generalize its conditions?"
+                exp_ko = (
+                    f"마지막 {s_num}단계, 증명이 완성되었습니다! "
+                    f"출발 조건이었던 {hyp_ko}에서 시작해, {aux_ko}을 거쳐, {conc_ko}이 성립함을 명확하게 확인했습니다. "
+                    f"여기서 꼭 기억해야 할 핵심 포인트는, {misc_ko} "
+                    f"마지막으로 한 걸음 더 깊이 질문해 보세요. {win_ko} "
+                    f"오늘 시각적 증명으로 공식 암기 없이 원리를 깨우치셨다면 지금 바로 구독과 좋아요를 눌러 1,113개 시각적 수학 증명 시리즈를 놓치지 마세요! 설명란의 수학자료실 원문과 연속 정주행 마스터클래스도 이어서 확인해 보세요!"
+                )
+                exp_en = translate_text_google_gtx(exp_ko, "en")
         else:
             progress = (s_num - 1) / max(1, num_scenes - 2)
             range_str = f"{p_start + 1}페이지부터 {p_end + 1}페이지까지의 단계입니다." if p_end > p_start else f"{p_start + 1}페이지 단계입니다."
             formula_mention = f"화면에 제시된 {added_formula_ko} 관계를 살펴보세요. " if added_formula_ko else ""
 
+            # 0) 수학공학도구 매뉴얼 · 강의록 · 제작법 · 교구 활동 전용 실습 가이드 분기 (증명/보조선 문구 완전 배제)
+            if is_tool_manual:
+                if progress <= 0.30:
+                    step_title = f"Step {s_num} · 기본 대상 생성 및 구속 조건 설정"
+                    step_q_ko = f"🛠️ [실습 설계 질문] {clean_title_ko} 실습에서 가장 먼저 화면에 생성해야 할 자유점·대상은 무엇일까요?"
+                    exp_ko = (
+                        f"{s_num}단계, {range_str} {formula_mention}"
+                        f"먼저 {hyp_ko}에 따라 기본 점과 기준 대상을 생성하고 초기 구속 조건을 정확히 설정합니다. "
+                        f"메뉴 이름보다 각 대상 사이의 기하학적·대수적 의존 관계를 먼저 잡는 것이 핵심입니다."
+                    )
+                elif progress <= 0.58:
+                    step_title = f"Step {s_num} · 동적 매개변수·슬라이더 및 수식 연동"
+                    step_q_ko = "🎛️ [매개변수 질문] 슬라이더나 입력 수식을 어떻게 연결해야 실시간 드래그 변화가 작동할까요?"
+                    exp_ko = (
+                        f"{s_num}단계, {range_str} {formula_mention}"
+                        f"이제 핵심 구성 요소인 {aux_ko} 단계를 차례로 입력·연결합니다. "
+                        f"매개변수를 연동하면 정적인 그림이 살아 움직이는 인터랙티브 학습 모델로 바뀝니다."
+                    )
+                elif progress <= 0.82:
+                    step_title = f"Step {s_num} · 인터랙티브 동작 검증 및 드래그 테스트"
+                    step_q_ko = "⚠️ [드래그 테스트 질문] 자유점을 마우스로 끌었을 때 구속 조건이 깨지지 않고 제대로 따라오나요?"
+                    exp_ko = (
+                        f"{s_num}단계, {range_str} {formula_mention}"
+                        f"{logic_ko} 흐름에 따라 화면의 작도 및 시뮬레이션 동작을 점검합니다. "
+                        f"실습 시 유의할 점은, {misc_ko}"
+                    )
+                else:
+                    step_title = f"Step {s_num} · 최종 동적 모델 정리 및 수업·탐구 활용"
+                    step_q_ko = "💡 [활용 질문] 완성된 도구를 수업이나 탐구 활동에서 어떻게 조작하며 활용할 수 있을까요?"
+                    exp_ko = (
+                        f"{s_num}단계, {range_str} {formula_mention}"
+                        f"앞 단계에서 만든 구성 요소를 정리하여 {conc_ko} 실습 모델을 깔끔하게 마무리합니다."
+                    )
+                step_q_en = translate_text_google_gtx(step_q_ko, "en")
+                exp_en = translate_text_google_gtx(exp_ko, "en")
+
             # A) 대수·수체계(algebra / number) 전용 단계별 논리 전개 (기하 합동/보조선 문구 완전 배제)
-            if is_alg_num:
+            elif is_alg_num:
                 if progress <= 0.30:
                     step_title = f"Step {s_num} · 기본 정의 확인 및 출발 식 세우기 (Definition)"
                     step_q_ko = f"❓ [정의 질문] {clean_title_ko}를 증명하기 위해 가장 먼저 어떤 기본 정의를 적용해야 할까요?"
@@ -2559,10 +2745,16 @@ def translate_text_google_gtx(text_ko, target_lang):
         return text_ko
 
 
-def build_step_question_ko(title, p_num, total_p, color_tag="default"):
+def build_step_question_ko(title, p_num, total_p, color_tag="default", is_tool_manual=False):
     """단계별 질문하는 수업 발문(Notice & Wonder -> Socratic Inquiry -> What-If-Not) 생성기 (KO)"""
     ko_t, _ = split_bilingual_title(title)
     clean_t = clean_math_for_speech_ko(ko_t)
+    if is_tool_manual or is_math_tool_manual_topic(title):
+        if p_num <= 1:
+            return f"🛠️ [실습 관찰 질문] '{clean_t}' 실습에서 가장 먼저 잡아야 할 자유점과 구속 조건은 무엇일까요?"
+        if p_num >= total_p:
+            return f"🔀 [실습 확장 질문] 완성한 '{clean_t}' 모델의 매개변수나 조건을 바꾸면 어떤 새로운 결과가 나타날까요?"
+        return f"🎛️ [작도 설계 질문 {p_num}/{total_p}] 이번 단계의 명령어·구속 조건이 동적 모델 작동에 어떤 역할을 할까요?"
     if p_num <= 1:
         return f"👁️ [관찰과 경이 질문] '{clean_t}'의 출발 도형과 조건에서 가장 먼저 눈에 띄는 수학적 특징은 무엇인가요?"
     if p_num >= total_p:
@@ -2576,10 +2768,16 @@ def build_step_question_ko(title, p_num, total_p, color_tag="default"):
     return f"🧭 [소크라테스 발문 {p_num}/{total_p}] 직전 단계와 비교했을 때 새로 추가된 기호·선분이 증명에서 어떤 다리 역할을 할까요?"
 
 
-def build_step_question_en(title_en, p_num, total_p, color_tag="default"):
+def build_step_question_en(title_en, p_num, total_p, color_tag="default", is_tool_manual=False):
     """Step-by-step Question-Asking Classroom prompt generator (EN)"""
     _, en_split = split_bilingual_title(title_en)
     clean_en = (en_split or title_en).strip()
+    if is_tool_manual or is_math_tool_manual_topic(title_en):
+        if p_num <= 1:
+            return f"🛠️ [Manual Setup] What initial free objects and geometric constraints start '{clean_en}'?"
+        if p_num >= total_p:
+            return f"🔀 [What-If-Not] How does the interactive model of '{clean_en}' respond when we vary a parameter?"
+        return f"🎛️ [Design Inquiry {p_num}/{total_p}] How does this constraint or parameter keep '{clean_en}' dynamic?"
     if p_num <= 1:
         return f"👁️ [Notice & Wonder] What mathematical structure stands out first in '{clean_en}'?"
     if p_num >= total_p:
@@ -2782,8 +2980,8 @@ def generate_or_update_script(slug_key, target_langs=None):
             pages_data.append({
                 "page": idx + 1,
                 "step_title": "도입 · 주제 및 목표" if idx == 0 else ("완결 · 웹 탐구 안내" if idx == total_pages - 1 else f"Step {idx} · 시각적 작도 및 증명"),
-                "step_question_ko": build_step_question_ko(title, idx + 1, total_pages, c_tag),
-                "step_question_en": build_step_question_en(title_en, idx + 1, total_pages, c_tag),
+                "step_question_ko": build_step_question_ko(title, idx + 1, total_pages, c_tag, is_tool_manual=is_math_tool_manual_topic(title, sub_ko, slug_key)),
+                "step_question_en": build_step_question_en(title_en, idx + 1, total_pages, c_tag, is_tool_manual=is_math_tool_manual_topic(title, sub_ko, slug_key)),
                 "visual_focus": "핵심 단계별 작도 및 수식 유도",
                 "color_tag": c_tag,
                 "diff_bbox": bbox,
@@ -2888,6 +3086,12 @@ _PIL_EMOJI_MAP = {
     "🌳": "◈",
     "🌟": "★",
     "🤖": "◈",
+    "🛠️": "[실습]",
+    "🛠": "[실습]",
+    "🎛️": "[제어]",
+    "🎛": "[제어]",
+    "🔄": "[루프]",
+    "🔔": "★",
 }
 
 
@@ -3093,6 +3297,17 @@ VIRAL_HOOK_DB = {
         "quiz_ko": "💬 10초 퀴즈: 가장 작은 소수이자 유일한 짝수 소수는 무엇일까요?",
         "quiz_en": "💬 10-Sec Quiz: What is the smallest prime number and the only even prime?"
     },
+    "math_engineering_tools": {
+        "match_keywords": [],
+        "thumb_hook_ko": ["메뉴 암기 ZERO!", "원리로 직접 작도!"],
+        "thumb_hook_en": ["NO MENU ROTE!", "BUILD BY CONSTRAINTS"],
+        "badge_ko": "🛠️ 수학공학도구 실습 매뉴얼",
+        "badge_en": "🛠️ MATH TOOL GUIDE",
+        "cold_open_ko": "버튼 위치만 외워서 따라 하고 계신가요? 자유점과 구속 조건, 동적 매개변수 원리를 알면 어떤 수학공학도구에서도 깨지지 않는 인터랙티브 모델을 직접 만들 수 있습니다!",
+        "cold_open_en": "Stop memorizing software menus! Master geometric constraints and dynamic parameters to build interactive math models in any tool!",
+        "quiz_ko": "💬 10초 실습 체크: 자유점을 드래그했을 때 작도 구조가 유지되려면 어떤 구속 조건을 걸어야 할까요?",
+        "quiz_en": "💬 10-Sec Practice Check: Which geometric constraint keeps this construction intact when dragged?"
+    },
     "default": {
         "match_keywords": [],
         "thumb_hook_ko": ["보조선 딱 1줄!", "소름 돋는 증명"],
@@ -3123,6 +3338,16 @@ def build_topic_cold_open(script_doc, lang_code="ko"):
     ko_t, en_t = split_bilingual_title(raw_title)
     clean_ko = clean_math_for_speech_ko(ko_t)
     clean_en = clean_math_for_speech_en((script_doc.get("title_en") or en_t or clean_ko).strip())
+    if is_math_tool_manual_topic(sdoc=script_doc):
+        if lang_code == "en":
+            return (
+                f"Stop memorizing software menus! In this step-by-step math engineering guide, "
+                f"let us build {clean_en} from exact geometric constraints and dynamic parameters!"
+            )
+        return (
+            f"잠깐! {clean_ko}, 버튼 위치만 외워서 따라 하고 계신가요? "
+            f"오늘 실습 가이드에서는 어떤 구속 조건과 매개변수 원리로 직접 구현하는지 단계별로 함께 만들어 봅니다!"
+        )
     t_an = analyze_min7014_topic_as_mathteacher(raw_title, script_doc.get("sub_domain_ko", ""))
     aux_ko = clean_math_for_speech_ko(t_an.get("auxiliary_line_ko", ""))
     conc_ko = clean_math_for_speech_ko(t_an.get("conclusion_ko", ""))
@@ -3141,6 +3366,8 @@ def build_topic_cold_open(script_doc, lang_code="ko"):
 
 def get_viral_hook_profile(script_doc):
     """주제 제목·단원·슬러그를 분석하여 최적의 VIRAL_HOOK_DB 프로필을 반환합니다."""
+    if is_math_tool_manual_topic(sdoc=script_doc):
+        return VIRAL_HOOK_DB["math_engineering_tools"]
     blob = " ".join([
         str(script_doc.get("slug") or ""),
         str(script_doc.get("title") or ""),
@@ -3383,13 +3610,14 @@ def render_slide_frame_1080p(pdf_page, page_info, script_doc, lang_code, show_sp
     font_badge = get_font_for_lang("ko", 19, bold=True)
     font_ribbon = get_font_for_lang("ko", 18, bold=True)
 
+    is_tool_manual = is_math_tool_manual_topic(sdoc=script_doc)
     header_title = script_doc.get("title_en") if lang_code == "en" and script_doc.get("title_en") else script_doc.get("title", "")
     header_title = latex_to_unicode_title(header_title)
-    sub_dom = (script_doc.get("sub_domain_ko") or "시각적 수학 증명").split("(")[0].strip()
+    sub_dom = (script_doc.get("sub_domain_ko") or ("수학공학도구 실습" if is_tool_manual else "시각적 수학 증명")).split("(")[0].strip()
 
     # 좌측 상단 기하 엠블럼 + 단원 배지 + 제목
     draw.polygon([(26, 48), (42, 20), (58, 48)], outline=(56, 189, 248), fill=(2, 132, 199))
-    dom_txt = f"[{sub_dom}]" if lang_code != "en" else "[Visual Proof]"
+    dom_txt = f"[{sub_dom}]" if lang_code != "en" else ("[Math Tool Guide]" if is_tool_manual else "[Visual Proof]")
     draw.rounded_rectangle([70, 18, 70 + len(dom_txt) * 16 + 18, 54], radius=8, fill=(30, 58, 138), outline=(56, 189, 248), width=1)
     draw.text((79, 24), dom_txt, fill=(125, 211, 252), font=font_ribbon)
 
@@ -3447,7 +3675,14 @@ def render_slide_frame_1080p(pdf_page, page_info, script_doc, lang_code, show_sp
         else page_info.get("step_question_ko")
     )
     if not step_q_display:
-        if scene_idx == 1:
+        if is_tool_manual:
+            if scene_idx == 1:
+                step_q_display = "🛠️ [Manual Setup] What objects and constraints start this tool?" if lang_code == "en" else "🛠️ [실습 출발 질문] 이 도구를 구성하는 기본 대상과 구속 조건은 무엇일까요?"
+            elif p_num == tot_p:
+                step_q_display = "🔀 [What-If-Not] How does this construction change when parameters vary?" if lang_code == "en" else "🔀 [실습 확장 질문] 매개변수나 조건을 바꾸면 동적 모델은 어떻게 변할까요?"
+            else:
+                step_q_display = f"🎛️ [Design Step {scene_idx}] How does this constraint keep the model dynamic?" if lang_code == "en" else f"🎛️ [작도 설계 {scene_idx}단계] 이 구속 조건과 매개변수가 동적 작동에 어떤 역할을 할까요?"
+        elif scene_idx == 1:
             step_q_display = "❓ [Notice & Wonder] What stays invariant in this figure?" if lang_code == "en" else "❓ [관찰과 경이 질문] 이 도형에서 움직여도 변하지 않는 불변량은 무엇일까요?"
         elif p_num == tot_p:
             step_q_display = "🔀 [What-If-Not] What if we change one condition of this figure?" if lang_code == "en" else "🔀 [What-If-Not 확장 질문] 만약 도형의 조건을 바꾸면 어떤 새로운 정리가 될까요?"
@@ -3561,14 +3796,18 @@ def generate_youtube_thumbnail_720p(doc, script_doc, lang_code, out_png_path):
         draw.text((58, y_t), line, fill=(125, 211, 252), font=font_t)
         y_t += step_t
 
+    is_tool_manual = is_math_tool_manual_topic(sdoc=script_doc)
     sub_line = (
-        f"🎬 {script_doc['page_count']} Flipbook Steps · 1080p Visual Proof"
+        (f"🎬 {script_doc['page_count']} Interactive Steps · Math Tool Guide" if is_tool_manual else f"🎬 {script_doc['page_count']} Flipbook Steps · 1080p Visual Proof")
         if is_en
-        else f"🎬 총 {script_doc['page_count']}단계 동적 플립북 시각 증명"
+        else (f"🎬 총 {script_doc['page_count']}단계 수학공학도구 실습 매뉴얼" if is_tool_manual else f"🎬 총 {script_doc['page_count']}단계 동적 플립북 시각 증명")
     )
     draw.text((42, 528), sub_line, fill=(254, 240, 138), font=get_font_for_lang("ko", 25, bold=True))
     draw.rounded_rectangle([38, 586, 520, 646], radius=14, fill=(0, 99, 152))
-    footer_brand = "📐 @min7014_ai · Visual Math Proofs" if is_en else "📐 @min7014_ai · 단계별 시각적 수학 증명"
+    if is_tool_manual:
+        footer_brand = "🛠️ @min7014_ai · Math Tool & MathLab Guide" if is_en else "🛠️ @min7014_ai · 수학공학도구 & MathLab 실습"
+    else:
+        footer_brand = "📐 @min7014_ai · Visual Math Proofs" if is_en else "📐 @min7014_ai · 단계별 시각적 수학 증명"
     draw.text((58, 601), footer_brand, fill=(255, 255, 255), font=get_font_for_lang("ko", 22, bold=True))
 
     thumb.save(out_png_path, quality=98)
@@ -3603,12 +3842,23 @@ def generate_question_thumbnail_720p(doc, script_doc, lang_code, out_png_path):
     draw.rounded_rectangle([sx - 12, sy - 12, sx + sw + 12, sy + sh + 12], radius=22, fill=(30, 64, 175), outline=(250, 204, 21), width=4)
     thumb.paste(slide_resized, (sx, sy))
 
-    badge_txt = "❓ QUESTION-ASKING CLASSROOM" if is_en else "❓ 질문하는 수학 수업 · 탐구 에디션"
+    is_tool_manual = is_math_tool_manual_topic(sdoc=script_doc)
+    badge_txt = (
+        ("🛠️ INTERACTIVE MATH TOOL LAB" if is_en else "🛠️ 수학공학도구 · 작도 설계 탐구")
+        if is_tool_manual
+        else ("❓ QUESTION-ASKING CLASSROOM" if is_en else "❓ 질문하는 수학 수업 · 탐구 에디션")
+    )
     draw.rounded_rectangle([38, 42, 558, 102], radius=16, fill=(30, 64, 175), outline=(250, 204, 21), width=2)
     draw.text((56, 56), badge_txt, fill=(254, 240, 138), font=get_font_for_lang("ko", 25, bold=True))
 
     cat_type = (script_doc.get("teacher_proof_analysis") or {}).get("category_type", "geometry")
-    if is_en:
+    if is_tool_manual:
+        hook_lines = (
+            ["DESIGN FIRST!", "WHICH CONSTRAINT?"]
+            if is_en
+            else ["3초만 먼저 설계!", "어떤 조건을 걸까?"]
+        )
+    elif is_en:
         hook_lines = ["PAUSE 3 SECONDS!", "WHY DOES IT WORK?" if cat_type in ("algebra", "number") else "WHERE IS THE LINE?"]
     else:
         hook_lines = ["3초만 먼저 생각!", "왜 항상 성립할까?" if cat_type in ("algebra", "number") else "보조선 어디에 그을까?"]
@@ -3637,10 +3887,14 @@ def generate_question_thumbnail_720p(doc, script_doc, lang_code, out_png_path):
         draw.text((58, y_t), line, fill=(254, 240, 138), font=font_t)
         y_t += 50
 
-    sub_line = "🙋 Notice & Wonder ➔ Socratic Clue ➔ What-If-Not" if is_en else "🙋 발문과 사고 멈춤 ➔ 시각 단서 발견 ➔ 조건 변형"
+    if is_tool_manual:
+        sub_line = "🛠️ Setup Constraints ➔ Dynamic Params ➔ Drag Test" if is_en else "🛠️ 구속 조건 설정 ➔ 매개변수 연동 ➔ 드래그 검증"
+        footer_brand = "🛠️ @min7014_ai · Math Tool Lab" if is_en else "🛠️ @min7014_ai · 수학공학도구 탐구"
+    else:
+        sub_line = "🙋 Notice & Wonder ➔ Socratic Clue ➔ What-If-Not" if is_en else "🙋 발문과 사고 멈춤 ➔ 시각 단서 발견 ➔ 조건 변형"
+        footer_brand = "❓ @min7014_ai · Socratic Math" if is_en else "❓ @min7014_ai · 질문하는 수학 수업"
     draw.text((42, 528), sub_line, fill=(253, 164, 175), font=get_font_for_lang("ko", 23, bold=True))
     draw.rounded_rectangle([38, 586, 520, 646], radius=14, fill=(159, 18, 57))
-    footer_brand = "❓ @min7014_ai · Socratic Math" if is_en else "❓ @min7014_ai · 질문하는 수학 수업"
     draw.text((58, 601), footer_brand, fill=(255, 255, 255), font=get_font_for_lang("ko", 22, bold=True))
 
     thumb.save(out_png_path, quality=98)
@@ -4212,14 +4466,18 @@ def build_youtube_metadata_for_lang(script_doc, lang_code, page_timings):
 
     chapters_block = "\n".join(chapters)
 
+    is_tool_manual = is_math_tool_manual_topic(sdoc=script_doc)
     if lang_code == "en":
         _, _en_split = split_bilingual_title(script_doc.get("title", slug))
         clean_en_title = latex_to_unicode_title(_en_split or script_doc.get("title_en") or script_doc.get("title", slug))
         concise_en = _smart_concise_topic_title(clean_en_title, max_len=44, lang="en")
         cat_type_en = (script_doc.get("teacher_proof_analysis") or {}).get("category_type", "geometry")
         pat_idx_en = sum(ord(c) for c in str(slug)) % 4
-        if preset.get("title_en"):
+        if preset.get("title_en") and not is_tool_manual:
             yt_title = _balance_parentheses(preset["title_en"][:98])
+        elif is_tool_manual:
+            cand_en = f"🛠️ {concise_en} — {tot_p}-Step Interactive Math Tool Guide (1080p)"
+            yt_title = _balance_parentheses(cand_en[:98])
         else:
             # [Rule 42 · YouTube 공식 크리에이터 팁(11616410 / 12340300) 적용]:
             # 가장 중요한 검색 키워드(단원명)를 앞쪽에 배치하고 호기심 유도 문구와 결합하며, 과도한 이모지·브랜드 반복을 절제합니다.
@@ -4245,57 +4503,86 @@ def build_youtube_metadata_for_lang(script_doc, lang_code, page_timings):
                     yt_title = _balance_parentheses(f"{short_en_t}{compact_suffix_en}")
         t_an_en = script_doc.get("teacher_proof_analysis") or {}
         hyp_en_short = (t_an_en.get("hypothesis_en") or f"the core setup of {clean_en_title}")[:95]
-        hook_en = preset.get("hook_en") or (
-            f"[{clean_en_title} — {tot_p}-Step Visual Proof] Starting from {hyp_en_short}, discover step by step why {clean_en_title} holds true without rote formula memorization."
-        )
-        quiz_en = preset.get("quiz_en") or (
-            f"💬 [Quick Eureka Question] Which step (1 to {tot_p}) gave you the clearest 'Aha!' moment for {clean_en_title}? Share the step number or timestamp in the comments! 🤩"
-        )
-        binge_en = (
-            "🔥 [Next Step in Your Curriculum — Co-Watched Visual Proof Series]\n"
-            "• ▶️ Full Course Autoplay Playlist (All Long-Form Visual Proofs): https://www.youtube.com/watch?v=_NRQ5QO3PEY&list=UUSlqQfOEtRfJuMPyGMLgFYA\n"
-            "• 🎬 [Masterclass] 6 Core Geometry Visual Proofs Compilation (1080p): https://youtu.be/9EL8pgqJtkY\n"
-            "• 🌳 Pythagoras Tree Area Conservation (1080p): https://youtu.be/3ik6yQ-0fP8\n"
-            "• 📐 Pythagorean Theorem 25-Step Visual Proof (1080p): https://youtu.be/yZER1pGb2J8\n"
-            "• 🧭 Ceva's Theorem Visualized (1080p): https://youtu.be/aKmG-iKoieQ"
-        )
+        if is_tool_manual:
+            hook_en = (
+                f"[{clean_en_title} — {tot_p}-Step Interactive Math Tool Manual] Starting from {hyp_en_short}, "
+                f"build the dynamic model step by step from pages 1 to {tot_p} using universal geometric constraints and parameters."
+            )
+            quiz_en = (
+                f"💬 [Practice Check] Which step (1 to {tot_p}) in this {clean_en_title} construction guide was most helpful when building it in MathLab? Share in the comments!"
+            )
+            pdf_line_en = f"📄 Original Math Tool Manual PDF ({clean_en_title}): {pdf_url} | ▶️ Full Course Playlist: https://www.youtube.com/watch?v=_NRQ5QO3PEY&list=UUSlqQfOEtRfJuMPyGMLgFYA\n\n"
+            tags_en_block = "#MathLab #GeoGebra #AlgeoMath #DynamicGeometry #MathEngineeringTools #InteractiveMath #min7014_ai #min7014"
+            yt_tags = [
+                "Math Tool Guide", "Dynamic Geometry", "GeoGebra Tutorial", "AlgeoMath", "MathLab",
+                "Interactive Math", "Step by Step Manual", "Geometric Constraints", "Dynamic Parameters",
+                "Math Engineering Tools", "min7014_ai", "min7014"
+            ]
+        else:
+            hook_en = preset.get("hook_en") or (
+                f"[{clean_en_title} — {tot_p}-Step Visual Proof] Starting from {hyp_en_short}, discover step by step why {clean_en_title} holds true without rote formula memorization."
+            )
+            quiz_en = preset.get("quiz_en") or (
+                f"💬 [Quick Eureka Question] Which step (1 to {tot_p}) gave you the clearest 'Aha!' moment for {clean_en_title}? Share the step number or timestamp in the comments! 🤩"
+            )
+            pdf_line_en = f"📄 Original Step-by-Step Visual Proof PDF ({clean_en_title}): {pdf_url} | ▶️ Full Course Playlist: https://www.youtube.com/watch?v=_NRQ5QO3PEY&list=UUSlqQfOEtRfJuMPyGMLgFYA\n\n"
+            tags_en_block = "#VisualProof #Geometry #Mathematics #PythagoreanTheorem #MathAnimation #VisualMathCinema #DynamicGeometry #EuclideanGeometry #AdvancedGeometry #min7014_ai #min7014"
+            yt_tags = [
+                "Visual Math Proof", "Geometry Proof", "Proof Without Words", "Euclidean Geometry",
+                "Pythagorean Theorem", "Ceva Theorem", "Menelaus Theorem", "Dynamic Geometry", "Math Animation",
+                "Visual Math Cinema", "Mathematical Intuition", "Auxiliary Line Geometry", "Step by Step Math",
+                "High School Geometry", "Advanced Geometry", "Calculus Proof", "Algebraic Intuition", "min7014_ai", "min7014"
+            ]
+        if is_tool_manual:
+            binge_en = (
+                "🔥 [Next Step in Dynamic Math Engineering — Co-Watched Series]\n"
+                "• ▶️ Full Course Autoplay Playlist: https://www.youtube.com/watch?v=_NRQ5QO3PEY&list=UUSlqQfOEtRfJuMPyGMLgFYA\n"
+                "• 🛠️ Interactive MathLab v1.4 Construction Studio: https://min7014.github.io/mathedu/mathlab.html\n"
+                "• 📐 Split-Screen Video & Dynamic Geometry Lab: https://min7014.github.io/mathedu/video_board.html\n"
+                "• 🌐 Original Math Engineering Archive (min7014.github.io): https://min7014.github.io/"
+            )
+        else:
+            binge_en = (
+                "🔥 [Next Step in Your Curriculum — Co-Watched Series]\n"
+                "• ▶️ Full Course Autoplay Playlist: https://www.youtube.com/watch?v=_NRQ5QO3PEY&list=UUSlqQfOEtRfJuMPyGMLgFYA\n"
+                "• 🎬 [Masterclass] 6 Core Geometry Visual Proofs Compilation (1080p): https://youtu.be/9EL8pgqJtkY\n"
+                "• 🌳 Pythagoras Tree Area Conservation (1080p): https://youtu.be/3ik6yQ-0fP8\n"
+                "• 📐 Pythagorean Theorem 25-Step Visual Proof (1080p): https://youtu.be/yZER1pGb2J8\n"
+                "• 🧭 Ceva's Theorem Visualized (1080p): https://youtu.be/aKmG-iKoieQ"
+            )
         orig_yt_url = ((script_doc.get("youtube_urls") or {}).get("orig") or "").strip()
         orig_yt_line_en = f"🎬 Original Video (@min7014 Main Channel): {orig_yt_url}\n" if orig_yt_url else ""
-        # [Rule 42 · YouTube 공식 설명 팁(12948449) 적용]:
-        # Part 1 ('더보기' 클릭 전 처음 2~3줄): 동영상마다 100% 고유한 핵심 설명 + 주요 검색 키워드 + 원문 PDF 직통 링크 배치
-        # Part 2 ('더보기' 클릭 후): 챕터 타임스탬프, 연속 시청 브릿지, 인간 저작 오리지널 선언(Rule 35), 정기 업로드 일정(13616979) 배치
         yt_desc = (
             f"{hook_en}\n"
-            f"📄 Original Step-by-Step Visual Proof PDF ({clean_en_title}): {pdf_url} | ▶️ Full Course Playlist: https://www.youtube.com/watch?v=_NRQ5QO3PEY&list=UUSlqQfOEtRfJuMPyGMLgFYA\n\n"
+            f"{pdf_line_en}"
             f"{quiz_en}\n\n"
             f"⏱️ [00:00 Key Moments & Step-by-Step Chapters]\n{chapters_block}\n\n"
             f"{binge_en}\n\n"
             f"🚀 [Interactive MathLab Practice & 16,548 Step-by-Step Quizzes (min7014.github.io/mathedu)]\n"
             f"1️⃣ 📐 Split-Screen Video Board & Interactive MathLab v1.4:\n👉 {board_url}&from=yt\n"
-            f"2️⃣ 🌐 Original Interactive Geometry / Proof Page: {web_url}\n"
+            f"2️⃣ 🌐 Original Interactive Geometry / Lab Page: {web_url}\n"
             f"{orig_yt_line_en}"
             f"3️⃣ ✍️ Constructive Math Problem Solver (16,548 Problems): https://min7014.github.io/mathedu/?from=yt\n\n"
-            f"🏛️ [Human-Crafted Original Mathematical Insight — MIN EUN GI]\n"
-            f"The mathematical ideas, auxiliary lines, and step-by-step visual proof slides are crafted by a human mathematics educator at https://min7014.github.io/ (AI assists multilingual voice narration only).\n"
-            f"📅 Upload Schedule: New 1080p step-by-step visual proofs & masterclasses published daily.\n"
-            f"🔔 Subscribe to Visual Math Proofs (@min7014_ai): {sub_url}\n"
+            f"🏛️ [Human-Crafted Original Mathematical Archive — https://min7014.github.io/]\n"
+            f"The mathematical ideas and step-by-step slides are crafted by a human mathematics educator at https://min7014.github.io/ (AI assists multilingual voice narration only).\n"
+            f"📅 Upload Schedule: New 1080p step-by-step lessons & masterclasses published daily.\n"
+            f"🔔 Subscribe (@min7014_ai): {sub_url}\n"
             f"Topic ID: [ID: {slug}_EN]\n\n"
-            f"#VisualProof #Geometry #Mathematics #PythagoreanTheorem #MathAnimation #VisualMathCinema #DynamicGeometry #EuclideanGeometry #AdvancedGeometry #min7014_ai #min7014"
+            f"{tags_en_block}"
         )
-        yt_tags = [
-            "Visual Math Proof", "Geometry Proof", "Proof Without Words", "Euclidean Geometry",
-            "Pythagorean Theorem", "Ceva Theorem", "Menelaus Theorem", "Dynamic Geometry", "Math Animation",
-            "Visual Math Cinema", "Mathematical Intuition", "Auxiliary Line Geometry", "Step by Step Math",
-            "High School Geometry", "Advanced Geometry", "Calculus Proof", "Algebraic Intuition", "min7014_ai", "min7014"
-        ]
     else:
         clean_ko_title = split_bilingual_title(script_doc.get("title", slug))[0]
         concise_ko = _smart_concise_topic_title(clean_ko_title, max_len=36, lang="ko")
         cat_type = (script_doc.get("teacher_proof_analysis") or {}).get("category_type", "geometry")
         sub_label = "대수·수체계 원리" if cat_type in ("algebra", "number") else "시각적 기하 증명"
         pat_idx_ko = sum(ord(c) for c in str(slug)) % 4
-        if preset.get("title_ko"):
+        if preset.get("title_ko") and not is_tool_manual:
             yt_title = _balance_parentheses(preset["title_ko"][:98])
+        elif is_tool_manual:
+            cand_ko = f"🛠️ {concise_ko} — 따라 하며 익히는 {tot_p}단계 수학공학도구 실습 매뉴얼"
+            if len(cand_ko) > 98:
+                cand_ko = f"🛠️ {concise_ko} — {tot_p}단계 수학공학도구 매뉴얼 (1080p)"
+            yt_title = _balance_parentheses(cand_ko[:98])
         else:
             # [Rule 42 · YouTube 공식 크리에이터 팁(11616410 / 12340300) 적용]:
             # 가장 중요한 검색어(수학 단원명 concise_ko)를 제목 맨 앞에 배치하고, 시리즈/단계 표시는 뒤쪽에 배치합니다.
@@ -4321,13 +4608,37 @@ def build_youtube_metadata_for_lang(script_doc, lang_code, page_timings):
                     yt_title = _balance_parentheses(f"{short_ko_t}{compact_suffix_ko}")
         t_an_ko = script_doc.get("teacher_proof_analysis") or {}
         hyp_ko_short = (t_an_ko.get("hypothesis_ko") or f"'{clean_ko_title}'의 출발 조건")[:68]
-        aux_ko_short = (t_an_ko.get("auxiliary_line_ko") or "핵심 보조선과 동치 변형")[:68]
-        hook_ko = preset.get("hook_ko") or (
-            f"📐 [{clean_ko_title} ({tot_p}단계 시각 증명)] {hyp_ko_short}에서 출발하여 {aux_ko_short}을 통해 결론이 성립하는 이유를 1페이지부터 {tot_p}페이지까지 한 땀 한 땀 증명합니다."
-        )
-        quiz_ko = preset.get("quiz_ko") or (
-            f"💬 [오늘의 유레카 질문] '{clean_ko_title}'의 1~{tot_p}페이지 중 가장 명쾌하게 이해된 결정적 단계는 몇 페이지였나요? 타임스탬프와 함께 댓글로 남겨주세요! 🤩"
-        )
+        aux_ko_short = (t_an_ko.get("auxiliary_line_ko") or "핵심 구속 조건과 매개변수")[:68]
+        if is_tool_manual:
+            hook_ko = (
+                f"🛠️ [{clean_ko_title} ({tot_p}단계 수학공학도구 실습 매뉴얼)] {hyp_ko_short}에서 출발하여 "
+                f"{aux_ko_short} 구성을 1페이지부터 {tot_p}페이지까지 단계별로 따라 하며 원리를 익힙니다."
+            )
+            quiz_ko = (
+                f"💬 [오늘의 실습 질문] '{clean_ko_title}' 매뉴얼의 1~{tot_p}단계 중 직접 작도할 때 가장 유용했던 설정은 몇 페이지였나요? 댓글로 남겨주세요!"
+            )
+            pdf_line_ko = f"📄 [{clean_ko_title}] 오리지널 실습 매뉴얼 PDF 원문: {pdf_url} | ▶️ 연속 정주행: https://www.youtube.com/watch?v=_NRQ5QO3PEY&list=UUSlqQfOEtRfJuMPyGMLgFYA\n\n"
+            tags_ko_block = "#수학공학도구 #실습매뉴얼 #동적기하 #MathLab #GeoGebra #AlgeoMath #수학자료실 #min7014_ai #min7014"
+            yt_tags = [
+                "수학공학도구", "실습 매뉴얼", "동적기하", "지오지브라", "알지오매스",
+                "GeoGebra", "AlgeoMath", "MathLab", "수학교육", "기하 작도",
+                "강의록", "min7014_ai", "min7014"
+            ]
+        else:
+            hook_ko = preset.get("hook_ko") or (
+                f"📐 [{clean_ko_title} ({tot_p}단계 시각 증명)] {hyp_ko_short}에서 출발하여 {aux_ko_short}을 통해 결론이 성립하는 이유를 1페이지부터 {tot_p}페이지까지 한 땀 한 땀 증명합니다."
+            )
+            quiz_ko = preset.get("quiz_ko") or (
+                f"💬 [오늘의 유레카 질문] '{clean_ko_title}'의 1~{tot_p}페이지 중 가장 명쾌하게 이해된 결정적 단계는 몇 페이지였나요? 타임스탬프와 함께 댓글로 남겨주세요! 🤩"
+            )
+            pdf_line_ko = f"📄 [{clean_ko_title}] 오리지널 시각 증명 PDF 원문: {pdf_url} | ▶️ 연속 정주행: https://www.youtube.com/watch?v=_NRQ5QO3PEY&list=UUSlqQfOEtRfJuMPyGMLgFYA\n\n"
+            tags_ko_block = "#수학 #기하학 #시각적증명 #수능수학 #피타고라스정리 #메넬라우스정리 #체바의정리 #중등기하 #고등수학 #영재고수학 #보조선 #GeoGebra #수학자료실 #min7014_ai #min7014"
+            yt_tags = [
+                "수학", "기하학", "시각적 증명", "수능 수학", "도형 보조선", "피타고라스 정리",
+                "메넬라우스의 정리", "체바의 정리", "중학교 도형", "고등학교 수학", "수능 도형 킬러",
+                "영재고 수학", "KMO 기하", "동적기하", "수학공학도구", "단계별 수학 증명",
+                "직관 수학 증명", "시각적 수학 시네마", "min7014_ai", "min7014", "수학 잘하는 법"
+            ]
         binge_ko = (
             "🔥 [이 단원과 함께 보면 실력이 2배가 되는 연속 정주행 코스 (Co-Watch Series)]\n"
             "• ▶️ 전 단원 장편 강의 무중단 연속재생 플레이리스트: https://www.youtube.com/watch?v=_NRQ5QO3PEY&list=UUSlqQfOEtRfJuMPyGMLgFYA\n"
@@ -4342,7 +4653,7 @@ def build_youtube_metadata_for_lang(script_doc, lang_code, page_timings):
         # 첫 2줄('더보기' 클릭 전 영역)에 해당 영상만의 100% 고유한 수학적 설명(hook_ko) + 원문 PDF 직통 링크를 최우선 배치!
         yt_desc = (
             f"{hook_ko}\n"
-            f"📄 [{clean_ko_title}] 오리지널 시각 증명 PDF 원문: {pdf_url} | ▶️ 연속 정주행: https://www.youtube.com/watch?v=_NRQ5QO3PEY&list=UUSlqQfOEtRfJuMPyGMLgFYA\n\n"
+            f"{pdf_line_ko}"
             f"{quiz_ko}\n\n"
             f"⏱️ [00:00 | 단계별 핵심 챕터 타임스탬프]\n{chapters_block}\n\n"
             f"{binge_ko}\n\n"
@@ -4351,20 +4662,14 @@ def build_youtube_metadata_for_lang(script_doc, lang_code, page_timings):
             f"2️⃣ 🌐 오리지널 동적 기하 원문 웹페이지: {web_url}\n"
             f"{orig_yt_line_ko}"
             f"3️⃣ ✍️ [탈-5지선다 창의 구성 모드] 관련 기출 직접 조립하며 풀기 (16,548문항):\n👉 https://min7014.github.io/mathedu/?q={urllib.parse.quote(clean_ko_title.split()[0])}&from=yt\n\n"
-            f"🏛️ [민은기 선생님의 단계별 시각적 수학 증명 — 인간 고유의 깊은 수학적 통찰]\n"
+            f"🏛️ [오리지널 수학자료실 아카이브 — 인간 고유의 깊은 수학적 통찰]\n"
             f"🌐 오리지널 수학자료실 본관: https://min7014.github.io/\n"
-            f"본 영상의 기본 수학 아이디어와 단계별 증명 슬라이드는 사람이 직접 깊이 있게 연구·작도한 오리지널 원문 자료(3,400+ 아카이브)이며, 단순 AI 생성물이 아닙니다(AI는 다국어 음성 전달만 보조).\n"
-            f"📅 정기 업로드 일정: 매일 1080p 오리지널 PDF 단계별 시각 증명 본편·마스터클래스 및 핵심 #Shorts가 정기 연재됩니다.\n"
+            f"본 영상의 기본 수학 아이디어와 단계별 슬라이드는 사람이 직접 깊이 있게 연구·작도한 오리지널 원문 자료(3,400+ 아카이브)이며, 단순 AI 생성물이 아닙니다(AI는 다국어 음성 전달만 보조).\n"
+            f"📅 정기 업로드 일정: 매일 1080p 오리지널 PDF 단계별 본편·마스터클래스 및 핵심 #Shorts가 정기 연재됩니다.\n"
             f"🔔 공식 채널 구독하기: {sub_url} | 📺 본 채널(@min7014): https://www.youtube.com/@min7014\n"
             f"식별 코드: [ID: {slug}_KO]\n\n"
-            f"#수학 #기하학 #시각적증명 #수능수학 #피타고라스정리 #메넬라우스정리 #체바의정리 #중등기하 #고등수학 #영재고수학 #보조선 #GeoGebra #수학자료실 #min7014_ai #min7014"
+            f"{tags_ko_block}"
         )
-        yt_tags = [
-            "수학", "기하학", "시각적 증명", "수능 수학", "도형 보조선", "피타고라스 정리",
-            "메넬라우스의 정리", "체바의 정리", "중학교 도형", "고등학교 수학", "수능 도형 킬러",
-            "영재고 수학", "KMO 기하", "동적기하", "수학공학도구", "단계별 수학 증명",
-            "직관 수학 증명", "시각적 수학 시네마", "min7014_ai", "min7014", "수학 잘하는 법"
-        ]
 
     return {
         "lang": lang_code,
@@ -4704,9 +5009,17 @@ def build_question_classroom_page_text(slug_key, p_info, idx, total_pages, scrip
         else p_info.get("step_question_ko")
     ) or ""
     clean_q = re.sub(r"^[^\]]+\]\s*", "", step_q).strip()
+    is_tm = is_math_tool_manual_topic(sdoc=script_doc)
 
     if lang_code == "ko":
         base_clean = re.sub(r"^\d+단계(?:입니다)?[.,]?\s*", "", base_narr).strip()
+        if is_tm:
+            if idx == 0:
+                return f"1단계, 질문으로 설계하는 수학공학도구 실습입니다! 먼저 설계부터 고민해 볼까요? {clean_q} {base_clean}"
+            elif idx == total_pages - 1:
+                return f"마지막 {idx+1}단계, 실습 확장 질문입니다! {base_clean} 만약 매개변수 범위나 구속 조건을 하나 바꾸면 어떤 새로운 동적 모델이 될지 직접 실험해 보세요!"
+            else:
+                return f"{idx+1}단계 실습 설계 발문입니다! {clean_q} 화면의 설정 과정을 보며 원리를 확인해 보세요. {base_clean}"
         if idx == 0:
             return f"1단계, 질문으로 시작하는 수학 수업입니다! 먼저 스스로 질문해 볼까요? {clean_q} {base_clean}"
         elif idx == total_pages - 1:
@@ -4715,6 +5028,13 @@ def build_question_classroom_page_text(slug_key, p_info, idx, total_pages, scrip
             return f"{idx+1}단계 탐구 발문입니다! {clean_q} 잠시 화면의 단계별 변화를 보며 생각한 뒤 확인해 보세요. {base_clean}"
     else:
         base_clean = re.sub(r"^Step\s+\d+[.,]?\s*", "", base_narr, flags=re.I).strip()
+        if is_tm:
+            if idx == 0:
+                return f"Step 1, Guided Math Tool Construction! Think about the design first: {clean_q} {base_clean}"
+            elif idx == total_pages - 1:
+                return f"Final Step {idx+1}, Parameter Experiment! {base_clean} What happens if you modify one constraint or parameter in MathLab?"
+            else:
+                return f"Step {idx+1} Construction Inquiry: {clean_q} Observe how each constraint updates the model: {base_clean}"
         if idx == 0:
             return f"Step 1, Question-Asking Classroom! Let us ask first: {clean_q} {base_clean}"
         elif idx == total_pages - 1:
@@ -4847,9 +5167,14 @@ def render_question_classroom_video(slug_key="math20250130001", lang_code="ko"):
         cursor_sec += c_seg_dur
         segment_files.append(cold_seg)
 
+        is_tool_manual = is_math_tool_manual_topic(sdoc=script_doc)
         try:
-            import active_thinking_engine as _ate_q
-            _q_act_bp = _ate_q.build_active_thinking_blueprint(slug_key, script_doc)
+            if not is_tool_manual:
+                import active_thinking_engine as _ate_q
+                _q_act_bp = _ate_q.build_active_thinking_blueprint(slug_key, script_doc)
+            else:
+                _ate_q = None
+                _q_act_bp = None
         except Exception:
             _ate_q = None
             _q_act_bp = None
@@ -4984,11 +5309,20 @@ def render_question_classroom_video(slug_key="math20250130001", lang_code="ko"):
         except Exception as qte:
             print(f"[Question Thumbnail Notice] {qte}")
 
+        is_tm = is_math_tool_manual_topic(sdoc=script_doc)
         q_meta = {
             "title": _balance_parentheses((
-                f"❓ [질문하는 수학 수업] {_smart_concise_topic_title(clean_title_ko, max_len=36, lang='ko')} — 왜 항상 성립할까? (Notice & Wonder) | @min7014_ai"
-                if lang_code == "ko"
-                else f"❓ [Question-Asking Math] {_smart_concise_topic_title(clean_title_en, max_len=38, lang='en')} — Socratic Visual Proof | @min7014_ai"
+                (
+                    f"🛠️ [수학공학도구 탐구 실습] {_smart_concise_topic_title(clean_title_ko, max_len=36, lang='ko')} — 원리로 배우는 동적 작도 매뉴얼 | @min7014_ai"
+                    if lang_code == "ko"
+                    else f"🛠️ [Interactive Math Tool Lab] {_smart_concise_topic_title(clean_title_en, max_len=38, lang='en')} — Guided Construction Manual | @min7014_ai"
+                )
+                if is_tm
+                else (
+                    f"❓ [질문하는 수학 수업] {_smart_concise_topic_title(clean_title_ko, max_len=36, lang='ko')} — 왜 항상 성립할까? (Notice & Wonder) | @min7014_ai"
+                    if lang_code == "ko"
+                    else f"❓ [Question-Asking Math] {_smart_concise_topic_title(clean_title_en, max_len=38, lang='en')} — Socratic Visual Proof | @min7014_ai"
+                )
             )[:98]),
             "local_mp4_path": f"video_lectures/question_classroom/{web_mp4.name}",
             "upload_mp4_path": f"youtube_uploads/{slug_key}/{out_mp4.name}",
@@ -5070,6 +5404,7 @@ def refresh_all_youtube_metadata_packages():
                     sdoc["shorts_packages"][lc]["title"] = new_sm["title"]
             smp.write_text(json.dumps(smeta_all, ensure_ascii=False, indent=2), encoding="utf-8")
 
+        is_tm = is_math_tool_manual_topic(sdoc=sdoc)
         _ko_t, _en_t = split_bilingual_title(sdoc.get("title", slug))
         _clean_ko_t = _smart_concise_topic_title(latex_to_unicode_title(_ko_t), max_len=36, lang="ko")
         _clean_en_t = _smart_concise_topic_title(latex_to_unicode_title(_en_t or sdoc.get("title_en") or _ko_t), max_len=38, lang="en")
@@ -5077,17 +5412,33 @@ def refresh_all_youtube_metadata_packages():
             for lc in ["ko", "en"]:
                 if isinstance(sdoc["question_classroom_packages"].get(lc), dict):
                     sdoc["question_classroom_packages"][lc]["title"] = _balance_parentheses((
-                        f"❓ 잠깐! 왜 항상 성립할까? {_clean_ko_t} — 질문하는 수학 수업 (Notice & Wonder) | @min7014_ai"
-                        if lc == "ko"
-                        else f"❓ Pause 3 Seconds! Why Does {_clean_en_t} Always Hold? (Socratic Math) | @min7014_ai"
+                        (
+                            f"🛠️ [수학공학도구 탐구 실습] {_clean_ko_t} — 원리로 배우는 동적 작도 매뉴얼 | @min7014_ai"
+                            if lc == "ko"
+                            else f"🛠️ [Interactive Math Tool Lab] {_clean_en_t} — Guided Construction Manual | @min7014_ai"
+                        )
+                        if is_tm
+                        else (
+                            f"❓ 잠깐! 왜 항상 성립할까? {_clean_ko_t} — 질문하는 수학 수업 (Notice & Wonder) | @min7014_ai"
+                            if lc == "ko"
+                            else f"❓ Pause 3 Seconds! Why Does {_clean_en_t} Always Hold? (Socratic Math) | @min7014_ai"
+                        )
                     )[:98])
         if isinstance(sdoc.get("question_shorts_packages"), dict):
             for lc in ["ko", "en"]:
                 if isinstance(sdoc["question_shorts_packages"].get(lc), dict):
                     sdoc["question_shorts_packages"][lc]["title"] = _balance_parentheses((
-                        f"❓ 3초만 먼저 생각! {_clean_ko_t} — 왜 이 원리가 성립할까? #Shorts"
-                        if lc == "ko"
-                        else f"❓ Can You Spot the Clue in 3s? {_clean_en_t} #Shorts #Math"
+                        (
+                            f"🛠️ 잠깐! 어떤 구속 조건으로 작도할까? | {_clean_ko_t} #Shorts #수학공학도구"
+                            if lc == "ko"
+                            else f"🛠️ Wait! How Do We Construct This? | {_clean_en_t} #Shorts #MathLab"
+                        )
+                        if is_tm
+                        else (
+                            f"❓ 3초만 먼저 생각! {_clean_ko_t} — 왜 이 원리가 성립할까? #Shorts"
+                            if lc == "ko"
+                            else f"❓ Can You Spot the Clue in 3s? {_clean_en_t} #Shorts #Math"
+                        )
                     )[:98])
 
         sp.write_text(json.dumps(sdoc, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -5589,6 +5940,42 @@ def verify_video_content_integrity(slug_key: str) -> dict:
     title_str = sdoc.get("title", "")
     all_narr_ko = " ".join(p.get("explanation_text", "") for p in pages)
     all_narr_en = " ".join((p.get("narrations") or {}).get("en", "") for p in pages)
+
+    if is_math_tool_manual_topic(sdoc=sdoc):
+        if cat and cat != "math_engineering_tools":
+            return {"ok": False, "reason": f"manual_misclassified_category:{cat}"}
+        manual_chunks = [
+            str(sdoc.get("core_concept") or ""),
+            str(sdoc.get("solving_tip") or ""),
+            str(t_an.get("hypothesis_ko") or ""),
+            str(t_an.get("conclusion_ko") or ""),
+            str(t_an.get("auxiliary_line_ko") or ""),
+            str(t_an.get("proof_logic_ko") or ""),
+        ]
+        for _pg in pages:
+            manual_chunks.extend([
+                str(_pg.get("step_title") or ""),
+                str(_pg.get("step_question_ko") or ""),
+                str(_pg.get("step_question_en") or ""),
+                str(_pg.get("explanation_text") or ""),
+                str((_pg.get("narrations") or {}).get("en") or ""),
+            ])
+        for _pk in ("youtube_packages", "shorts_packages", "question_classroom_packages", "question_shorts_packages"):
+            for _pv in (sdoc.get(_pk) or {}).values():
+                if isinstance(_pv, dict):
+                    manual_chunks.append(str(_pv.get("title") or ""))
+        manual_blob = "\n".join(manual_chunks)
+        forbidden_proof_phrases = (
+            "시각적 기하 증명", "시각적 증명", "시각 증명",
+            "보조선 1줄로 증명 끝", "보조선 딱 1줄", "왜 이 보조선이 핵심일까",
+            "스스로 발문하고 발견하는 시각적 증명",
+            "Visual Proof", "Visual Math Proof", "Why This Auxiliary Line", "Socratic Visual Proof",
+            "출발 조건(가정)과 목표 결론 읽기", "기본 증명 도형 작도",
+            "증명이 완성되었습니다", "완벽히 증명됩니다", "증명할 목표 결론",
+        )
+        for bad_phrase in forbidden_proof_phrases:
+            if bad_phrase in manual_blob:
+                return {"ok": False, "reason": f"manual_contains_proof_framing:{bad_phrase}"}
 
     for raw_tex in ("\\times", "\\div", "\\sqrt", "\\frac", "\\leq", "\\geq", "\\neq", "\\Leftrightarrow", "화면의 상단 영역", "화면의 좌측 영역", "영역에 새로운 보조선"):
         if raw_tex in all_narr_ko or raw_tex in all_narr_en:
@@ -6188,6 +6575,7 @@ def upload_slug_to_youtube(slug_key, langs=("ko", "en"), privacy="public", metho
         video_localizations = {}
         try:
             sdoc_loc = json.loads(script_path.read_text(encoding="utf-8")) if script_path.exists() else {}
+            is_tm_loc = is_math_tool_manual_topic(sdoc=sdoc_loc)
             t_trans = sdoc_loc.get("title_translations") or {}
             for loc_code in ("ko", "en", "ja", "zh-CN", "es", "fr", "de", "vi"):
                 if loc_code in meta_all and isinstance(meta_all[loc_code], dict):
@@ -6195,7 +6583,11 @@ def upload_slug_to_youtube(slug_key, langs=("ko", "en"), privacy="public", metho
                     loc_d = str(meta_all[loc_code].get("description") or meta["description"])[:4900]
                 else:
                     raw_t = str(t_trans.get(loc_code) or sdoc_loc.get("title_en") or sdoc_loc.get("title") or slug_key).strip()
-                    loc_t = f"📐 {raw_t} — Step-by-Step Visual Math Proof (1080p) | @min7014_ai"[:100]
+                    loc_t = (
+                        f"🛠️ {raw_t} — Step-by-Step Math Tool Guide (1080p) | @min7014_ai"[:100]
+                        if is_tm_loc
+                        else f"📐 {raw_t} — Step-by-Step Visual Math Proof (1080p) | @min7014_ai"[:100]
+                    )
                     loc_d = str(meta_all.get("en", meta).get("description") or meta["description"])[:4900]
                 video_localizations[loc_code] = {"title": sanitize_youtube_title(loc_t), "description": sanitize_youtube_description(loc_d)}
         except Exception:
@@ -6227,6 +6619,15 @@ def upload_slug_to_youtube(slug_key, langs=("ko", "en"), privacy="public", metho
             insert_parts = "snippet,status,localizations"
 
         try:
+            import auditor as _aud
+            _gate = _aud.verify_math_before_upload(
+                slug_key,
+                title=body["snippet"]["title"],
+                description=body["snippet"]["description"],
+            )
+            if not _gate.get("ok"):
+                print(f"  🛑 [Policy 92/93 Upload Blocked ({slug_key}/{lang_code})]: {_gate.get('errors')}", flush=True)
+                continue
             media = MediaFileUpload(str(mp4_path), chunksize=-1, resumable=True, mimetype="video/mp4")
             req = youtube.videos().insert(part=insert_parts, body=body, media_body=media)
             resp = req.execute()
@@ -6253,7 +6654,20 @@ def upload_slug_to_youtube(slug_key, langs=("ko", "en"), privacy="public", metho
             try:
                 _board_u = f"https://min7014.github.io/mathedu/video_board.html?slug={slug_key}&from=yt_comment"
                 _marathon_u = f"https://www.youtube.com/watch?v={vid_id}&list=UUSlqQfOEtRfJuMPyGMLgFYA"
-                if lang_code == "ko":
+                if is_math_tool_manual_topic(sdoc=sdoc_loc):
+                    if lang_code == "ko":
+                        _c_body = (
+                            f"💬 1페이지부터 {sdoc_loc.get('page_count', '')}페이지 중 직접 작도·설정할 때 가장 유용했던 단계는 몇 페이지였나요? 댓글로 실습 팁을 나눠주세요! 🛠️\n"
+                            f"▶️ 전 강의 무중단 연속 정주행: {_marathon_u}\n"
+                            f"🏛️ [사람이 직접 설계한 수학공학도구 매뉴얼]: 기본 작도 원리와 단계별 슬라이드는 인간 저작자가 직접 연구·제작한 오리지널 원문( https://min7014.github.io/ )입니다.\n📐 원본 PDF & MathLab 직접 실습: {_board_u}"
+                        )
+                    else:
+                        _c_body = (
+                            f"💬 Which step (1 to {sdoc_loc.get('page_count', '')}) was most helpful while building this dynamic model? Share your setup tips below! 🛠️\n"
+                            f"▶️ Continuous Full-Course Marathon Playlist: {_marathon_u}\n"
+                            f"🏛️ [Human-Crafted Math Tool Archive]: The construction guide and dynamic modeling slides are crafted by a human educator at https://min7014.github.io/.\n📐 Original PDF & Interactive MathLab: {_board_u}"
+                        )
+                elif lang_code == "ko":
                     _c_body = (
                         f"💬 1페이지부터 {sdoc_loc.get('page_count', '')}페이지 중 몇 번째 페이지에서 증명 아이디어가 딱 풀렸나요? 가장 인상 깊었던 단계를 댓글로 알려주세요! 🤩\n"
                         f"▶️ 전 강의 무중단 연속 정주행: {_marathon_u}\n"
@@ -6906,7 +7320,7 @@ def boost_youtube_channel_popularity():
     return saved_playlist_urls
 
 
-def condense_narration_for_shorts(raw_text, seq_idx, total_seqs, clean_title, viral_hook, lang_code="ko"):
+def condense_narration_for_shorts(raw_text, seq_idx, total_seqs, clean_title, viral_hook, lang_code="ko", is_tool_manual=False):
     """
     [v6.0 유튜브 쇼츠(#Shorts) 알고리즘 최적화 대본 압축기 (36~46초 골든 타임 + 105% 무한 루프 브릿지)]
     - Scene 1: 첫 1.5초 스와이프 방지를 위한 직관적 역발상 질문 훅
@@ -6917,10 +7331,15 @@ def condense_narration_for_shorts(raw_text, seq_idx, total_seqs, clean_title, vi
     if seq_idx == 1:
         short_subj = _smart_concise_topic_title(clean_title, max_len=18 if lang_code == "ko" else 30, lang=lang_code)
         if lang_code == "ko":
+            default_open_ko = (
+                f"메뉴 암기 금지! {short_subj}, 어떤 구속 조건으로 설계할까요?"
+                if is_tool_manual
+                else f"공식 암기 금지! {short_subj}, 눈으로 3초 만에 확인해 볼까요?"
+            )
             hook = (
                 viral_hook
                 if (viral_hook and len(viral_hook) <= 34)
-                else f"공식 암기 금지! {short_subj}, 눈으로 3초 만에 확인해 볼까요?"
+                else default_open_ko
             )
             sents = [s.strip() for s in re.split(r"(?<=[.?!다요죠])\s+", txt) if s.strip()]
             first_core = ""
@@ -6931,10 +7350,15 @@ def condense_narration_for_shorts(raw_text, seq_idx, total_seqs, clean_title, vi
             combined = f"{hook} {first_core}".strip()
             return combined[:82] if len(combined) > 82 else combined
         else:
+            default_open_en = (
+                f"Stop memorizing menus! See how {short_subj} works dynamically in 3 seconds:"
+                if is_tool_manual
+                else f"Don't memorize formulas! See why {short_subj} works in 3 seconds:"
+            )
             hook = (
                 viral_hook
                 if (viral_hook and len(viral_hook) <= 56)
-                else f"Don't memorize formulas! See why {short_subj} works in 3 seconds:"
+                else default_open_en
             )
             sents = [s.strip() for s in re.split(r"(?<=[.?!])\s+", txt) if s.strip()]
             first_core = ""
@@ -6946,6 +7370,10 @@ def condense_narration_for_shorts(raw_text, seq_idx, total_seqs, clean_title, vi
             return combined[:132] if len(combined) > 132 else combined
 
     if seq_idx == total_seqs:
+        if is_tool_manual:
+            if lang_code == "ko":
+                return "이 구속 조건과 매개변수 원리만 잡으면 어떤 수학공학도구에서도 깨지지 않는 동적 모델을 만들 수 있습니다! 매일 올라오는 수학공학도구 실습 매뉴얼 시리즈를 놓치지 않으려면 지금 구독을 누르고 설명란 1080p 실습 본편도 확인해 보세요!"
+            return "Master these dynamic constraints and you can build rock-solid interactive models in any math tool! Hit Subscribe for our Math Tool Guides and check the full 1080p walkthrough in the description!"
         if lang_code == "ko":
             return "결국 이 원리 하나로 완벽히 증명됩니다! 매일 올라오는 1,113개 시각 증명 시리즈를 놓치지 않으려면 지금 바로 구독을 누르고, 맨 처음 도형의 단서와 설명란 1080p 본편도 확인해 보세요!"
         else:
@@ -7005,59 +7433,102 @@ def build_youtube_short_metadata(sdoc, lang_code, duration_sec):
     full_q_yt = q_yt_urls.get(lang_code) or q_yt_urls.get("ko") or full_yt
     board_link = f"https://min7014.github.io/mathedu/video_board.html?slug={slug}"
     cat_type = (sdoc.get("teacher_proof_analysis") or {}).get("category_type", "geometry")
+    is_tm = (cat_type == "math_engineering_tools") or is_math_tool_manual_topic(sdoc=sdoc)
 
     if lang_code == "ko":
-        default_hook_ko = (
-            f"공식 외우지 마세요! {concise_ko} 45초 원리 완성"
-            if cat_type in ("algebra", "number")
-            else f"보조선 딱 1줄의 마법! {concise_ko} 45초 시각 증명"
-        )
-        hook_ko = _smart_concise_topic_title(viral_hooks.get("ko") or default_hook_ko, max_len=48, lang="ko")
-        short_title = f"🔥 {hook_ko} | {concise_ko} #Shorts #수학"
-        if len(short_title) > 98:
-            short_title = f"🔥 공식 외우지 마세요! {concise_ko} 45초 시각 증명 #Shorts #수학"
-        if len(short_title) > 98:
-            short_title = f"🔥 {concise_ko} — 45초 시각적 수학 증명 #Shorts #수학"
-        desc = (
-            f"🎬 [1080p 전체 단계별 본편 & 8분 마스터클래스 바로 보기]\n"
-            f"👉 1080p 본편: {full_yt}\n"
-            f"👉 8분 마스터클래스 총정리: https://youtu.be/_5LE_BfLA5w\n"
-            f"👉 질문하는 수학 수업 본편: {full_q_yt}\n\n"
-            f"⚡ [{clean_ko} — {round(duration_sec)}초 숏폼(#Shorts) 시각적 증명 하이라이트]\n"
-            f"{hook_ko}\n\n"
-            f"🌐 [1초 클릭! 수학홈페이지 무료 실습 & 퀴즈 바로가기]\n"
-            f"1️⃣ 방금 본 도형 마우스로 직접 움직여보기 (GeoGebra & 플립북 게시판):\n👉 {board_link}&from=yt_shorts\n"
-            f"2️⃣ 5지선다 보기를 가리고 수식 블록 조립! 16,548문항 수능·모평 디딤돌 퀴즈:\n👉 https://min7014.github.io/mathedu/?from=yt_shorts\n"
-            f"3️⃣ 오늘의 3분 수학 유레카 (10초 오개념 O/X & 나만의 문제 발명):\n👉 https://min7014.github.io/mathedu/#dailyGrowthFlywheelSection\n"
-            f"4️⃣ 수능 수학 100점 만점 3D 보스 레이드 게임 무료 플레이:\n👉 https://min7014.github.io/mathedu/game.html\n"
-            f"5️⃣ 수학자료실 본관 (3,400+ 시각 증명):\n👉 https://min7014.github.io/\n\n"
-            f"🔔 단계별 시각적 수학 증명_AI (@min7014_ai) 구독하기:\n"
-            f"👉 https://www.youtube.com/@min7014_ai?sub_confirmation=1\n\n"
-            f"[ID: {slug}_SHORT_KO]\n"
-            f"#Shorts #수학 #기하학 #시각적증명 #{concise_ko.replace(' ', '')} #피타고라스 #보조선 #수능수학 #수학자료실 #min7014_ai"
-        )
-        tags = ["Shorts", "유튜브쇼츠", "수학", "기하학", "시각적증명", concise_ko, "직관수학", "min7014_ai", "수능수학", "보조선"]
+        if is_tm:
+            hook_ko = _smart_concise_topic_title(
+                f"메뉴 암기 ZERO! {concise_ko} 45초 실습 매뉴얼", max_len=48, lang="ko"
+            )
+            short_title = f"🛠️ {hook_ko} #Shorts #수학공학도구"
+            if len(short_title) > 98:
+                short_title = f"🛠️ {concise_ko} 45초 실습 매뉴얼 #Shorts #수학공학도구"
+            desc = (
+                f"🎬 [1080p 전체 수학공학도구 실습 매뉴얼 본편 바로 보기]\n"
+                f"👉 1080p 실습 본편: {full_yt}\n"
+                f"👉 질문하며 설계하는 실습 본편: {full_q_yt}\n\n"
+                f"🛠️ [{clean_ko} — {round(duration_sec)}초 수학공학도구 실습 매뉴얼 숏폼(#Shorts)]\n"
+                f"{hook_ko}\n\n"
+                f"🌐 [1초 클릭! MathLab & 수학자료실 실습 바로가기]\n"
+                f"1️⃣ MathLab & GeoGebra에서 직접 작도해 보기:\n👉 {board_link}&from=yt_shorts\n"
+                f"2️⃣ 수학자료실 본관 (1,132+ 수학공학도구 & 자료):\n👉 https://min7014.github.io/\n\n"
+                f"🔔 @min7014_ai 구독하기:\n"
+                f"👉 https://www.youtube.com/@min7014_ai?sub_confirmation=1\n\n"
+                f"[ID: {slug}_SHORT_KO]\n"
+                f"#Shorts #수학공학도구 #실습매뉴얼 #동적기하 #MathLab #GeoGebra #AlgeoMath #수학자료실 #min7014_ai"
+            )
+            tags = ["Shorts", "유튜브쇼츠", "수학공학도구", "실습매뉴얼", "동적기하", concise_ko, "MathLab", "GeoGebra", "AlgeoMath", "min7014_ai"]
+        else:
+            default_hook_ko = (
+                f"공식 외우지 마세요! {concise_ko} 45초 원리 완성"
+                if cat_type in ("algebra", "number")
+                else f"보조선 딱 1줄의 마법! {concise_ko} 45초 시각 증명"
+            )
+            hook_ko = _smart_concise_topic_title(viral_hooks.get("ko") or default_hook_ko, max_len=48, lang="ko")
+            short_title = f"🔥 {hook_ko} | {concise_ko} #Shorts #수학"
+            if len(short_title) > 98:
+                short_title = f"🔥 공식 외우지 마세요! {concise_ko} 45초 시각 증명 #Shorts #수학"
+            if len(short_title) > 98:
+                short_title = f"🔥 {concise_ko} — 45초 시각적 수학 증명 #Shorts #수학"
+            desc = (
+                f"🎬 [1080p 전체 단계별 본편 & 8분 마스터클래스 바로 보기]\n"
+                f"👉 1080p 본편: {full_yt}\n"
+                f"👉 8분 마스터클래스 총정리: https://youtu.be/_5LE_BfLA5w\n"
+                f"👉 질문하는 수학 수업 본편: {full_q_yt}\n\n"
+                f"⚡ [{clean_ko} — {round(duration_sec)}초 숏폼(#Shorts) 시각적 증명 하이라이트]\n"
+                f"{hook_ko}\n\n"
+                f"🌐 [1초 클릭! 수학홈페이지 무료 실습 & 퀴즈 바로가기]\n"
+                f"1️⃣ 방금 본 도형 마우스로 직접 움직여보기 (GeoGebra & 플립북 게시판):\n👉 {board_link}&from=yt_shorts\n"
+                f"2️⃣ 5지선다 보기를 가리고 수식 블록 조립! 16,548문항 수능·모평 디딤돌 퀴즈:\n👉 https://min7014.github.io/mathedu/?from=yt_shorts\n"
+                f"3️⃣ 오늘의 3분 수학 유레카 (10초 오개념 O/X & 나만의 문제 발명):\n👉 https://min7014.github.io/mathedu/#dailyGrowthFlywheelSection\n"
+                f"4️⃣ 수능 수학 100점 만점 3D 보스 레이드 게임 무료 플레이:\n👉 https://min7014.github.io/mathedu/game.html\n"
+                f"5️⃣ 수학자료실 본관 (3,400+ 시각 증명):\n👉 https://min7014.github.io/\n\n"
+                f"🔔 단계별 시각적 수학 증명_AI (@min7014_ai) 구독하기:\n"
+                f"👉 https://www.youtube.com/@min7014_ai?sub_confirmation=1\n\n"
+                f"[ID: {slug}_SHORT_KO]\n"
+                f"#Shorts #수학 #기하학 #시각적증명 #{concise_ko.replace(' ', '')} #피타고라스 #보조선 #수능수학 #수학자료실 #min7014_ai"
+            )
+            tags = ["Shorts", "유튜브쇼츠", "수학", "기하학", "시각적증명", concise_ko, "직관수학", "min7014_ai", "수능수학", "보조선"]
     else:
-        hook_en = _smart_concise_topic_title(viral_hooks.get("en") or f"Don't Memorize! {concise_en} in 45s", max_len=50, lang="en")
-        short_title = f"🔥 {hook_en} | {concise_en} #Shorts #Math"
-        if len(short_title) > 98:
-            short_title = f"🔥 Don't Memorize! {concise_en} 45s Visual Proof #Shorts #Math"
-        if len(short_title) > 98:
-            short_title = f"🔥 {concise_en} — 45s Visual Math Proof #Shorts #Math"
-        desc = (
-            f"🎬 [Watch Full 1080p Proof & 8-Min Masterclass Compilation]\n"
-            f"👉 Full 1080p Step-by-Step Video: {full_yt}\n"
-            f"👉 8-Min Geometry Masterclass: https://youtu.be/9EL8pgqJtkY\n"
-            f"👉 1080p Socratic Question Edition: {full_q_yt}\n\n"
-            f"⚡ [{clean_en} — {round(duration_sec)}s Visual Math Proof #Shorts]\n"
-            f"{hook_en}\n\n"
-            f"📐 Interactive Dynamic Geometry & Full 1,113 Math Video Board:\n👉 {board_link}\n\n"
-            f"🔔 Subscribe to Original Visual Math Proofs (@min7014_ai — Deep Human-Crafted Proofs from min7014.github.io):\n"
-            f"👉 https://www.youtube.com/@min7014_ai?sub_confirmation=1\n\n"
-            f"[ID: {slug}_SHORT_EN]\n"
-            f"#Shorts #Math #Geometry #VisualProof #MathShorts #ProofWithoutWords #DynamicGeometry #min7014_ai"
-        )
-        tags = ["Shorts", "MathShorts", "Math", "Geometry", "VisualProof", concise_en, "VisualMathCinema", "ProofWithoutWords", "min7014_ai", "DynamicGeometry"]
+        if is_tm:
+            hook_en = _smart_concise_topic_title(f"No Menu Rote! {concise_en} 45s Guide", max_len=50, lang="en")
+            short_title = f"🛠️ {hook_en} #Shorts #MathLab"
+            if len(short_title) > 98:
+                short_title = f"🛠️ {concise_en} — 45s Interactive Math Tool Guide #Shorts #MathLab"
+            desc = (
+                f"🎬 [Watch Full 1080p Interactive Math Tool Manual]\n"
+                f"👉 Full 1080p Walkthrough: {full_yt}\n"
+                f"👉 1080p Guided Design Edition: {full_q_yt}\n\n"
+                f"🛠️ [{clean_en} — {round(duration_sec)}s Interactive Math Tool Guide #Shorts]\n"
+                f"{hook_en}\n\n"
+                f"📐 Try Dynamic Construction in MathLab & Full Archive:\n👉 {board_link}\n\n"
+                f"🔔 Subscribe (@min7014_ai — Dynamic Math Tools & Archive at min7014.github.io):\n"
+                f"👉 https://www.youtube.com/@min7014_ai?sub_confirmation=1\n\n"
+                f"[ID: {slug}_SHORT_EN]\n"
+                f"#Shorts #MathLab #DynamicGeometry #MathToolGuide #GeoGebra #AlgeoMath #InteractiveMath #min7014_ai"
+            )
+            tags = ["Shorts", "MathShorts", "MathLab", "DynamicGeometry", "MathToolGuide", concise_en, "GeoGebra", "AlgeoMath", "min7014_ai"]
+        else:
+            hook_en = _smart_concise_topic_title(viral_hooks.get("en") or f"Don't Memorize! {concise_en} in 45s", max_len=50, lang="en")
+            short_title = f"🔥 {hook_en} | {concise_en} #Shorts #Math"
+            if len(short_title) > 98:
+                short_title = f"🔥 Don't Memorize! {concise_en} 45s Visual Proof #Shorts #Math"
+            if len(short_title) > 98:
+                short_title = f"🔥 {concise_en} — 45s Visual Math Proof #Shorts #Math"
+            desc = (
+                f"🎬 [Watch Full 1080p Proof & 8-Min Masterclass Compilation]\n"
+                f"👉 Full 1080p Step-by-Step Video: {full_yt}\n"
+                f"👉 8-Min Geometry Masterclass: https://youtu.be/9EL8pgqJtkY\n"
+                f"👉 1080p Socratic Question Edition: {full_q_yt}\n\n"
+                f"⚡ [{clean_en} — {round(duration_sec)}s Visual Math Proof #Shorts]\n"
+                f"{hook_en}\n\n"
+                f"📐 Interactive Dynamic Geometry & Full 1,113 Math Video Board:\n👉 {board_link}\n\n"
+                f"🔔 Subscribe to Original Visual Math Proofs (@min7014_ai — Deep Human-Crafted Proofs from min7014.github.io):\n"
+                f"👉 https://www.youtube.com/@min7014_ai?sub_confirmation=1\n\n"
+                f"[ID: {slug}_SHORT_EN]\n"
+                f"#Shorts #Math #Geometry #VisualProof #MathShorts #ProofWithoutWords #DynamicGeometry #min7014_ai"
+            )
+            tags = ["Shorts", "MathShorts", "Math", "Geometry", "VisualProof", concise_en, "VisualMathCinema", "ProofWithoutWords", "min7014_ai", "DynamicGeometry"]
 
     return {
         "title": sanitize_youtube_title(short_title),
@@ -7114,6 +7585,7 @@ def render_youtube_short_vertical(slug_key="math20250130001", lang_code="ko"):
     viral_hooks = sdoc.get("viral_hooks") or {}
     viral_hook = viral_hooks.get(lang_code) or ""
     vprof = get_viral_hook_profile(sdoc)
+    is_tm = is_math_tool_manual_topic(sdoc=sdoc)
     total_seqs = len(picked_indices)
 
     try:
@@ -7125,7 +7597,10 @@ def render_youtube_short_vertical(slug_key="math20250130001", lang_code="ko"):
             # 상단 알고리즘 후킹 배너
             draw.rounded_rectangle((44, 58, 1036, 294), radius=28, fill=(23, 37, 84), outline=(56, 189, 248), width=3)
             draw.rounded_rectangle((74, 78, 690, 130), radius=18, fill=(2, 132, 199))
-            badge_txt = (vprof.get("badge_en") or "◆ Visual Math Proof #Shorts") if lang_code == "en" else (vprof.get("badge_ko") or "◆ 공식 너머의 시각적 증명")
+            if is_tm:
+                badge_txt = "🛠️ Math Tool Guide #Shorts" if lang_code == "en" else "🛠️ 수학공학도구 실습 매뉴얼 #Shorts"
+            else:
+                badge_txt = (vprof.get("badge_en") or "◆ Visual Math Proof #Shorts") if lang_code == "en" else (vprof.get("badge_ko") or "◆ 공식 너머의 시각적 증명")
             draw.text((92, 86), badge_txt[:34], fill=(255, 255, 255), font=font_sub)
 
             step_label = f"STEP {seq_idx}/{total_seqs}"
@@ -7139,7 +7614,7 @@ def render_youtube_short_vertical(slug_key="math20250130001", lang_code="ko"):
             # 하단 초압축 숏폼 내레이션 & 자막 카드
             raw_narr = p_info.get("narrations", {}).get(lang_code) or p_info["explanation_text"]
             short_narration = condense_narration_for_shorts(
-                raw_narr, seq_idx, total_seqs, clean_title, viral_hook, lang_code=lang_code
+                raw_narr, seq_idx, total_seqs, clean_title, viral_hook, lang_code=lang_code, is_tool_manual=is_tm
             )
 
             mp3_p = tmp_dir / f"short_{seq_idx:02d}.mp3"
@@ -7168,11 +7643,18 @@ def render_youtube_short_vertical(slug_key="math20250130001", lang_code="ko"):
                 doc_frames = list(doc_frames) + [0]
 
             draw.rounded_rectangle((44, 1345, 1036, 1795), radius=28, fill=(15, 23, 42), outline=(2, 132, 199), width=3)
-            step_chip = (
-                f"💡 핵심 시각 증명 STEP {seq_idx}/{total_seqs} (PDF {doc_frames[0]+1}▸{doc_frames[-1]+1}/{len(doc)})"
-                if lang_code == "ko"
-                else f"💡 Visual Proof STEP {seq_idx}/{total_seqs} (PDF {doc_frames[0]+1}▸{doc_frames[-1]+1}/{len(doc)})"
-            )
+            if is_tm:
+                step_chip = (
+                    f"🛠️ 핵심 실습 매뉴얼 STEP {seq_idx}/{total_seqs} (PDF {doc_frames[0]+1}▸{doc_frames[-1]+1}/{len(doc)})"
+                    if lang_code == "ko"
+                    else f"🛠️ Math Tool Guide STEP {seq_idx}/{total_seqs} (PDF {doc_frames[0]+1}▸{doc_frames[-1]+1}/{len(doc)})"
+                )
+            else:
+                step_chip = (
+                    f"💡 핵심 시각 증명 STEP {seq_idx}/{total_seqs} (PDF {doc_frames[0]+1}▸{doc_frames[-1]+1}/{len(doc)})"
+                    if lang_code == "ko"
+                    else f"💡 Visual Proof STEP {seq_idx}/{total_seqs} (PDF {doc_frames[0]+1}▸{doc_frames[-1]+1}/{len(doc)})"
+                )
             draw.text((78, 1375), step_chip, fill=(251, 191, 36), font=font_sub)
             cap_lines = textwrap.wrap(short_narration, width=22 if lang_code == "ko" else 34)[:5]
 
@@ -7180,15 +7662,26 @@ def render_youtube_short_vertical(slug_key="math20250130001", lang_code="ko"):
             draw.rounded_rectangle((754, 1364, 1014, 1416), radius=16, fill=(2, 132, 199), outline=(254, 240, 138), width=2)
             sub_pill_txt = "🔔 SUBSCRIBE" if lang_code == "en" else "🔔 구독 @min7014_ai"
             draw.text((774, 1375), sub_pill_txt, fill=(255, 255, 255), font=get_font_for_lang("ko", 23, bold=True))
-            cta_short_txt = (
-                "🔔 아래 [구독] 누르고 @min7014_ai 채널 홈 ➔ 1080p 전체 증명 정주행!"
-                if (lang_code == "ko" and seq_idx == total_seqs)
-                else "👆 아래 @min7014_ai 터치 ➔ 1080p 풀버전 증명 & 구독 응원!"
-                if lang_code == "ko"
-                else "🔔 Tap [SUBSCRIBE] & @min7014_ai Below ➔ Watch Full 1080p Proof!"
-                if seq_idx == total_seqs
-                else "👆 Tap @min7014_ai Below ➔ Full 1080p Visual Proof & Subscribe!"
-            )
+            if is_tm:
+                cta_short_txt = (
+                    "🔔 아래 [구독] 누르고 @min7014_ai 채널 홈 ➔ 1080p 전체 실습 매뉴얼 정주행!"
+                    if (lang_code == "ko" and seq_idx == total_seqs)
+                    else "👆 아래 @min7014_ai 터치 ➔ 1080p 풀버전 매뉴얼 & 구독 응원!"
+                    if lang_code == "ko"
+                    else "🔔 Tap [SUBSCRIBE] & @min7014_ai Below ➔ Watch Full 1080p Math Tool Guide!"
+                    if seq_idx == total_seqs
+                    else "👆 Tap @min7014_ai Below ➔ Full 1080p Tool Manual & Subscribe!"
+                )
+            else:
+                cta_short_txt = (
+                    "🔔 아래 [구독] 누르고 @min7014_ai 채널 홈 ➔ 1080p 전체 증명 정주행!"
+                    if (lang_code == "ko" and seq_idx == total_seqs)
+                    else "👆 아래 @min7014_ai 터치 ➔ 1080p 풀버전 증명 & 구독 응원!"
+                    if lang_code == "ko"
+                    else "🔔 Tap [SUBSCRIBE] & @min7014_ai Below ➔ Watch Full 1080p Proof!"
+                    if seq_idx == total_seqs
+                    else "👆 Tap @min7014_ai Below ➔ Full 1080p Visual Proof & Subscribe!"
+                )
             draw.text((64, 1834), cta_short_txt, fill=(254, 240, 138), font=get_font_for_lang("ko", 24, bold=True))
 
             # 각 PDF 프레임을 1080x1920 캔버스 중앙에 합성 + 서브프레임 연속 진행바 & 키네틱 자막 하이라이팅
@@ -7360,7 +7853,7 @@ def render_youtube_short_vertical(slug_key="math20250130001", lang_code="ko"):
 
 
 
-def condense_question_narration_for_shorts(step_q, raw_narr, seq_idx, total_seqs, clean_title, lang_code="ko"):
+def condense_question_narration_for_shorts(step_q, raw_narr, seq_idx, total_seqs, clean_title, lang_code="ko", is_tool_manual=False):
     """
     [v6.0 질문형 숏폼(#Shorts) 전용 2-Beat 발문 ➔ 단서 ➔ 무한 루프 내레이션 압축기]
     - 각 장면을 '핵심 발문(Question) 제시 ➔ 직관적 단서(Visual Clue) 발견' 구조로 압축하며,
@@ -7374,6 +7867,19 @@ def condense_question_narration_for_shorts(step_q, raw_narr, seq_idx, total_seqs
         core_ans = sents[-1] if sents else txt[:55]
         if len(core_ans) > 58:
             core_ans = core_ans[:56].rsplit(" ", 1)[0] + "."
+        if is_tool_manual:
+            if seq_idx == 1:
+                short_subj = _smart_concise_topic_title(clean_title, max_len=16, lang="ko")
+                if q_clean and len(q_clean) <= 38:
+                    q_short = f"잠깐! 3초 만에 보이시나요? {q_clean}"
+                else:
+                    q_short = f"메뉴 암기 ZERO! {short_subj}, 어떤 구속 조건으로 작도할까요?"
+                return f"{q_short} ... 실습 포인트! {core_ans}"
+            elif seq_idx == total_seqs:
+                return f"실습 완성! {core_ans} 매일 올라오는 수학공학도구 실습 매뉴얼 시리즈를 놓치지 않으려면 지금 구독을 누르고, 처음 화면의 구속 조건 설정부터 다시 확인해 볼까요?"
+            else:
+                q_short = q_clean if len(q_clean) <= 46 else "직전 단계와 비교해 새로 설정된 구속 조건과 매개변수는 무엇일까요?"
+                return f"{q_short} ... 실습 포인트! {core_ans}"
         if seq_idx == 1:
             short_subj = _smart_concise_topic_title(clean_title, max_len=16, lang="ko")
             if q_clean and len(q_clean) <= 38:
@@ -7391,6 +7897,19 @@ def condense_question_narration_for_shorts(step_q, raw_narr, seq_idx, total_seqs
         core_ans = sents[-1] if sents else txt[:85]
         if len(core_ans) > 86:
             core_ans = core_ans[:82].rsplit(" ", 1)[0] + "."
+        if is_tool_manual:
+            if seq_idx == 1:
+                short_subj = _smart_concise_topic_title(clean_title, max_len=28, lang="en")
+                if q_clean and len(q_clean) <= 58:
+                    q_short = f"Stop scrolling! Can you spot this setup in 3 seconds? {q_clean}"
+                else:
+                    q_short = f"No menu memorization! Which constraint builds {short_subj}?"
+                return f"{q_short} ... Construction clue! {core_ans}"
+            elif seq_idx == total_seqs:
+                return f"Model ready! {core_ans} Hit Subscribe right now for our daily math tool manual series, and look back at the first setup to see where this constraint started!"
+            else:
+                q_short = q_clean if len(q_clean) <= 68 else "What new geometric constraint or parameter drives this step?"
+                return f"{q_short} ... Construction clue! {core_ans}"
         if seq_idx == 1:
             short_subj = _smart_concise_topic_title(clean_title, max_len=28, lang="en")
             if q_clean and len(q_clean) <= 58:
@@ -7450,6 +7969,7 @@ def render_question_short_vertical(slug_key="math20250130001", lang_code="ko"):
         if lang_code == "en"
         else latex_to_unicode_title(_ko_t)
     )
+    is_tm = is_math_tool_manual_topic(sdoc=sdoc)
     total_seqs = len(picked_indices)
 
     try:
@@ -7457,9 +7977,9 @@ def render_question_short_vertical(slug_key="math20250130001", lang_code="ko"):
             p_info = pages[p_idx]
             p_num = p_info.get("page", p_idx + 1)
             step_q = (
-                p_info.get("step_question_ko") or build_step_question_ko(clean_title, p_num, n)
+                p_info.get("step_question_ko") or build_step_question_ko(clean_title, p_num, n, is_tool_manual=is_tm)
                 if lang_code == "ko"
-                else p_info.get("step_question_en") or build_step_question_en(clean_title, p_num, n)
+                else p_info.get("step_question_en") or build_step_question_en(clean_title, p_num, n, is_tool_manual=is_tm)
             )
 
             canvas = Image.new("RGB", (1080, 1920), (18, 12, 28))
@@ -7468,7 +7988,10 @@ def render_question_short_vertical(slug_key="math20250130001", lang_code="ko"):
             # 1) 상단 질문하는 수업 #Shorts 헤더 (y=48..268) — Rule 37 Deep Royal Indigo & Emerald-Teal
             draw.rounded_rectangle((40, 48, 1040, 268), radius=26, fill=(15, 23, 42), outline=(56, 189, 248), width=3)
             draw.rounded_rectangle((68, 68, 680, 116), radius=16, fill=(13, 148, 136))
-            badge_txt = "❓ 질문하는 수업 · 45초 발문 #Shorts" if lang_code == "ko" else "❓ Question-Asking Classroom #Shorts"
+            if is_tm:
+                badge_txt = "🛠️ 수학공학도구 탐구 실습 · 45초 #Shorts" if lang_code == "ko" else "🛠️ Interactive Math Tool Lab #Shorts"
+            else:
+                badge_txt = "❓ 질문하는 수업 · 45초 발문 #Shorts" if lang_code == "ko" else "❓ Question-Asking Classroom #Shorts"
             draw.text((86, 76), badge_txt, fill=(255, 255, 255), font=font_sub)
 
             step_label = f"Q-STEP {seq_idx}/{total_seqs}"
@@ -7487,11 +8010,17 @@ def render_question_short_vertical(slug_key="math20250130001", lang_code="ko"):
             # 2) 상단-중앙 핵심 발문 플로팅 카드 (y=282..452)
             draw.rounded_rectangle((40, 282, 1040, 452), radius=22, fill=(240, 249, 255), outline=(14, 165, 233), width=3)
             if seq_idx == 1:
-                q_type_badge = "👁️ [1단계 관찰 질문 · Notice & Wonder]" if lang_code == "ko" else "👁️ [Stage 1 · Notice & Wonder Question]"
+                if is_tm:
+                    q_type_badge = "🛠️ [1단계 관찰 · 자유점과 구속 조건]" if lang_code == "ko" else "🛠️ [Stage 1 · Initial Constraints Setup]"
+                else:
+                    q_type_badge = "👁️ [1단계 관찰 질문 · Notice & Wonder]" if lang_code == "ko" else "👁️ [Stage 1 · Notice & Wonder Question]"
             elif seq_idx == total_seqs:
                 q_type_badge = "🔀 [3단계 확장 질문 · What-If-Not 조건 변형]" if lang_code == "ko" else "🔀 [Stage 3 · What-If-Not Question]"
             else:
-                q_type_badge = f"🧭 [2단계 보조선 발문 · Socratic Inquiry {seq_idx}/{total_seqs}]" if lang_code == "ko" else f"🧭 [Stage 2 · Socratic Auxiliary Line Q{seq_idx}]"
+                if is_tm:
+                    q_type_badge = f"🎛️ [2단계 구속 조건 설계 · Design Inquiry {seq_idx}/{total_seqs}]" if lang_code == "ko" else f"🎛️ [Stage 2 · Dynamic Constraint Q{seq_idx}]"
+                else:
+                    q_type_badge = f"🧭 [2단계 보조선 발문 · Socratic Inquiry {seq_idx}/{total_seqs}]" if lang_code == "ko" else f"🧭 [Stage 2 · Socratic Auxiliary Line Q{seq_idx}]"
             draw.text((68, 296), q_type_badge, fill=(30, 64, 175), font=font_sub)
 
             q_lines = textwrap.wrap(step_q, width=25 if lang_code == "ko" else 36)[:2]
@@ -7501,7 +8030,7 @@ def render_question_short_vertical(slug_key="math20250130001", lang_code="ko"):
             # 3) 질문형 압축 내레이션 생성 및 음성 합성
             raw_narr = p_info.get("narrations", {}).get(lang_code) or p_info["explanation_text"]
             q_short_narr = condense_question_narration_for_shorts(
-                step_q, raw_narr, seq_idx, total_seqs, clean_title, lang_code=lang_code
+                step_q, raw_narr, seq_idx, total_seqs, clean_title, lang_code=lang_code, is_tool_manual=is_tm
             )
             mp3_p = tmp_dir / f"qshort_{seq_idx:02d}.mp3"
             seg_p = tmp_dir / f"qshort_{seq_idx:02d}.mp4"
@@ -7531,15 +8060,26 @@ def render_question_short_vertical(slug_key="math20250130001", lang_code="ko"):
             cap_lines = textwrap.wrap(q_short_narr, width=22 if lang_code == "ko" else 34)[:5]
 
             draw.rounded_rectangle((40, 1810, 1040, 1892), radius=20, fill=(30, 58, 138), outline=(251, 191, 36), width=3)
-            cta_short_txt = (
-                "🔔 아래 [구독] 누르고 @min7014_ai 터치 ➔ 1080p 전체 증명 확인!"
-                if (lang_code == "ko" and seq_idx == total_seqs)
-                else "👆 내 추론 댓글 남기기 & 아래 @min7014_ai 구독 응원!"
-                if lang_code == "ko"
-                else "🔔 [SUBSCRIBE] for Daily Socratic Math #Shorts! 👆 Comment Your Answer"
-                if seq_idx == total_seqs
-                else "👆 Post Your Question & Try GeoGebra ➔ Subscribe @min7014_ai"
-            )
+            if is_tm:
+                cta_short_txt = (
+                    "🔔 아래 [구독] 누르고 @min7014_ai 터치 ➔ 1080p 전체 실습 매뉴얼 확인!"
+                    if (lang_code == "ko" and seq_idx == total_seqs)
+                    else "👆 나만의 작도 팁 댓글 남기기 & 아래 @min7014_ai 구독 응원!"
+                    if lang_code == "ko"
+                    else "🔔 [SUBSCRIBE] for Daily Math Tool Lab #Shorts! 👆 Share Your Setup Tip"
+                    if seq_idx == total_seqs
+                    else "👆 Share Your Constraint Idea & Try MathLab ➔ Subscribe @min7014_ai"
+                )
+            else:
+                cta_short_txt = (
+                    "🔔 아래 [구독] 누르고 @min7014_ai 터치 ➔ 1080p 전체 증명 확인!"
+                    if (lang_code == "ko" and seq_idx == total_seqs)
+                    else "👆 내 추론 댓글 남기기 & 아래 @min7014_ai 구독 응원!"
+                    if lang_code == "ko"
+                    else "🔔 [SUBSCRIBE] for Daily Socratic Math #Shorts! 👆 Comment Your Answer"
+                    if seq_idx == total_seqs
+                    else "👆 Post Your Question & Try GeoGebra ➔ Subscribe @min7014_ai"
+                )
             draw.text((68, 1834), cta_short_txt, fill=(254, 240, 138), font=get_font_for_lang("ko", 24, bold=True))
 
             per_f_dur = max(0.22, seg_audio_dur / max(1, len(doc_frames)))
@@ -7568,15 +8108,39 @@ def render_question_short_vertical(slug_key="math20250130001", lang_code="ko"):
                 # Phase 배지 (전반부: 🙋 먼저 생각해 보세요! / 후반부: 💡 시각적 단서 발견! / 루프 브릿지)
                 if seq_idx == total_seqs and fi_idx == len(doc_frames) - 1 and doc_f_i == 0:
                     f_draw.rounded_rectangle((70, 1382, 990, 1432), radius=14, fill=(124, 58, 237))
-                    p_lbl = "🔄 [무한 루프 연결] 처음 도형의 출발 질문과 다시 비교해 보세요!" if lang_code == "ko" else "🔄 [Seamless Loop] Compare with the starting figure again!"
+                    p_lbl = (
+                        "🔄 [무한 루프 연결] 처음 화면의 구속 조건 설정과 다시 비교해 보세요!"
+                        if (is_tm and lang_code == "ko")
+                        else "🔄 [Seamless Loop] Compare with the initial tool setup again!"
+                        if is_tm
+                        else "🔄 [무한 루프 연결] 처음 도형의 출발 질문과 다시 비교해 보세요!"
+                        if lang_code == "ko"
+                        else "🔄 [Seamless Loop] Compare with the starting figure again!"
+                    )
                     f_draw.text((90, 1391), p_lbl, fill=(254, 240, 138), font=get_font_for_lang(lang_code, 24, bold=True))
                 elif is_think_phase:
                     f_draw.rounded_rectangle((70, 1382, 990, 1432), radius=14, fill=(2, 132, 199))
-                    p_lbl = "🙋 [Phase 1 · 발문 타임] 잠깐! 화면을 보고 먼저 스스로 추론해 보세요!" if lang_code == "ko" else "🙋 [Phase 1 · Inquiry] Pause & think about the question first!"
+                    p_lbl = (
+                        "🙋 [Phase 1 · 설계 타임] 어떤 구속 조건을 먼저 잡을지 3초만 생각해 보세요!"
+                        if (is_tm and lang_code == "ko")
+                        else "🙋 [Phase 1 · Design] Pause & decide the key dynamic constraint first!"
+                        if is_tm
+                        else "🙋 [Phase 1 · 발문 타임] 잠깐! 화면을 보고 먼저 스스로 추론해 보세요!"
+                        if lang_code == "ko"
+                        else "🙋 [Phase 1 · Inquiry] Pause & think about the question first!"
+                    )
                     f_draw.text((90, 1391), p_lbl, fill=(255, 255, 255), font=get_font_for_lang(lang_code, 24, bold=True))
                 else:
                     f_draw.rounded_rectangle((70, 1382, 990, 1432), radius=14, fill=(5, 150, 105))
-                    p_lbl = "💡 [Phase 2 · 단서 발견!] 새로 연결된 보조선과 도형 관계에 주목하세요!" if lang_code == "ko" else "💡 [Phase 2 · Discovery!] Watch the highlighted geometric clue!"
+                    p_lbl = (
+                        "💡 [Phase 2 · 작도 원리 확인!] 구속 조건과 동적 매개변수 연동에 주목하세요!"
+                        if (is_tm and lang_code == "ko")
+                        else "💡 [Phase 2 · Tool Principle!] Watch how the constraint drives the dynamic model!"
+                        if is_tm
+                        else "💡 [Phase 2 · 단서 발견!] 새로 연결된 보조선과 도형 관계에 주목하세요!"
+                        if lang_code == "ko"
+                        else "💡 [Phase 2 · Discovery!] Watch the highlighted geometric clue!"
+                    )
                     f_draw.text((90, 1391), p_lbl, fill=(255, 255, 255), font=get_font_for_lang(lang_code, 24, bold=True))
 
                 pix = doc[doc_f_i].get_pixmap(dpi=260)
@@ -7680,11 +8244,18 @@ def render_question_short_vertical(slug_key="math20250130001", lang_code="ko"):
         except Exception:
             pass
 
-        qshort_title = (
-            f"❓ [질문하는 수학 #Shorts] {clean_title} — 왜 이 보조선이 핵심일까?"
-            if lang_code == "ko"
-            else f"❓ [Question-Asking Math #Shorts] {clean_title} — Why This Auxiliary Line?"
-        )
+        if is_tm:
+            qshort_title = (
+                f"🛠️ [수학공학도구 탐구 #Shorts] {clean_title} — 어떤 구속 조건이 핵심일까?"
+                if lang_code == "ko"
+                else f"🛠️ [Interactive Math Tool #Shorts] {clean_title} — Key Dynamic Constraint"
+            )
+        else:
+            qshort_title = (
+                f"❓ [질문하는 수학 #Shorts] {clean_title} — 왜 이 보조선이 핵심일까?"
+                if lang_code == "ko"
+                else f"❓ [Question-Asking Math #Shorts] {clean_title} — Why This Auxiliary Line?"
+            )
         sdoc.setdefault("question_shorts_packages", {})[lang_code] = {
             "title": qshort_title[:100],
             "local_mp4_path": f"video_lectures/shorts/{slug_key}_short_q_{lang_code}.mp4",
@@ -7784,6 +8355,15 @@ def upload_short_to_youtube(slug_key, langs=("ko", "en"), privacy="public", repl
             },
         }
         try:
+            import auditor as _aud
+            _gate = _aud.verify_math_before_upload(
+                slug_key,
+                title=body["snippet"]["title"],
+                description=body["snippet"]["description"],
+            )
+            if not _gate.get("ok"):
+                print(f"  🛑 [Policy 92/93 Upload Blocked ({slug_key}/short_{lc})]: {_gate.get('errors')}", flush=True)
+                continue
             queue_and_delete_existing_youtube_videos_for_slug(
                 slug_key, editions=("shorts_std",), langs=(lc,), execute_delete_now=True
             )
@@ -7820,18 +8400,32 @@ def upload_short_to_youtube(slug_key, langs=("ko", "en"), privacy="public", repl
                     full_yt_u = _raw_f_u or "https://www.youtube.com/watch?v=_NRQ5QO3PEY&list=UUSlqQfOEtRfJuMPyGMLgFYA"
                 vprof_c = get_viral_hook_profile(sdoc)
                 quiz_line = vprof_c.get("quiz_ko" if lc == "ko" else "quiz_en", "")
-                c_text = (
-                    f"{quiz_line}\n\n"
-                    f"🔔 공식 암기 없는 시각적 수학 증명! @min7014_ai 1초 무료 구독하기:\n👉 {sub_link}\n"
-                    f"🎬 방금 본 증명 1080p 전체 단계별 풀버전 바로 보기:\n👉 {full_yt_u}\n"
-                    f"📐 도형을 마우스로 직접 움직여보기 (GeoGebra): {board_link}\n"
-                    f"🎮 수능 수학 100점 3D 보스 레이드 & 16,548문항 디딤돌: https://min7014.github.io/mathedu/"
-                    if lc == "ko"
-                    else f"{quiz_line}\n\n"
-                    f"🔔 Subscribe in 1 Click for Daily Visual Math Proofs (@min7014_ai):\n👉 {sub_link}\n"
-                    f"🎬 Watch the full 1080p step-by-step proof video:\n👉 {full_yt_u}\n"
-                    f"📐 Drag this geometric figure yourself in GeoGebra: {board_link}"
-                )
+                if is_math_tool_manual_topic(sdoc=sdoc):
+                    c_text = (
+                        f"{quiz_line}\n\n"
+                        f"🔔 메뉴 암기 없는 수학공학도구 실습 매뉴얼! @min7014_ai 1초 무료 구독하기:\n👉 {sub_link}\n"
+                        f"🎬 방금 본 실습 매뉴얼 1080p 전체 단계별 풀버전 바로 보기:\n👉 {full_yt_u}\n"
+                        f"🛠️ MathLab & GeoGebra 직접 실습하기: {board_link}\n"
+                        f"🎮 수능 수학 100점 3D 보스 레이드 & 16,548문항 디딤돌: https://min7014.github.io/mathedu/"
+                        if lc == "ko"
+                        else f"{quiz_line}\n\n"
+                        f"🔔 Subscribe in 1 Click for Daily Math Tool Guides (@min7014_ai):\n👉 {sub_link}\n"
+                        f"🎬 Watch the full 1080p step-by-step construction manual:\n👉 {full_yt_u}\n"
+                        f"🛠️ Practice interactively in MathLab & GeoGebra: {board_link}"
+                    )
+                else:
+                    c_text = (
+                        f"{quiz_line}\n\n"
+                        f"🔔 공식 암기 없는 시각적 수학 증명! @min7014_ai 1초 무료 구독하기:\n👉 {sub_link}\n"
+                        f"🎬 방금 본 증명 1080p 전체 단계별 풀버전 바로 보기:\n👉 {full_yt_u}\n"
+                        f"📐 도형을 마우스로 직접 움직여보기 (GeoGebra): {board_link}\n"
+                        f"🎮 수능 수학 100점 3D 보스 레이드 & 16,548문항 디딤돌: https://min7014.github.io/mathedu/"
+                        if lc == "ko"
+                        else f"{quiz_line}\n\n"
+                        f"🔔 Subscribe in 1 Click for Daily Visual Math Proofs (@min7014_ai):\n👉 {sub_link}\n"
+                        f"🎬 Watch the full 1080p step-by-step proof video:\n👉 {full_yt_u}\n"
+                        f"📐 Drag this geometric figure yourself in GeoGebra: {board_link}"
+                    )
                 youtube.commentThreads().insert(
                     part="snippet",
                     body={"snippet": {"videoId": vid_id, "topLevelComment": {"snippet": {"textOriginal": c_text}}}},
@@ -7896,28 +8490,57 @@ def upload_question_classroom_to_youtube(slug_key, langs=("ko",), privacy="publi
         _ko_t, _en_t = split_bilingual_title(sdoc.get("title", slug_key))
         title_base = _ko_t if lc == "ko" else (sdoc.get("title_en") or _en_t or _ko_t)
         clean_t = _smart_concise_topic_title(latex_to_unicode_title(title_base), max_len=36, lang=lc)
-        q_title = (
-            f"❓ [질문하는 수학 수업] {clean_t} — 스스로 발문하고 발견하는 시각적 증명! | @min7014_ai"
-            if lc == "ko"
-            else f"❓ [Question-Asking Math] {clean_t} — Socratic Visual Proof! | @min7014_ai"
-        )[:98]
+        is_tm = is_math_tool_manual_topic(sdoc=sdoc)
         board_link = f"https://min7014.github.io/mathedu/video_board.html?slug={slug_key}&mode=question"
         std_yt_u = (sdoc.get("youtube_urls") or {}).get(lc) or (sdoc.get("youtube_urls") or {}).get("ko") or "https://www.youtube.com/@min7014_ai"
-        q_desc = (
-            f"❓ [질문하는 수학 수업 (Question-Asking Classroom Edition)]\n"
-            f"주제: {latex_to_unicode_title(title_base)} [ID: {slug_key}_Q_{lc.upper()}]\n\n"
-            f"1단계(Phase 1): 핵심 발문과 사고 멈춤 시간(Thinking Pause)을 통해 먼저 스스로 원리와 불변량을 추론합니다.\n"
-            f"2단계(Phase 2): 동적 시각 스포트라이트와 함께 왜 정리가 성립하는지 눈으로 확인합니다.\n\n"
-            f"🎬 [일반 설명 본편(1080p) 바로 보기]: {std_yt_u}\n"
-            f"👉 [수학홈페이지 질문하는 수업 인터랙티브 실험실 바로가기]: {board_link}\n"
-            f"👉 [수학자료실 원본]: {sdoc.get('web_url', 'https://min7014.github.io/')}\n"
-            f"#질문하는수업 #수학증명 #기하학 #수능수학 #시각적증명 #mathedu"
-        )
+        if is_tm:
+            q_title = (
+                f"🛠️ [수학공학도구 탐구 실습] {clean_t} — 원리로 배우는 동적 작도 매뉴얼 | @min7014_ai"
+                if lc == "ko"
+                else f"🛠️ [Interactive Math Tool Lab] {clean_t} — Guided Construction Manual | @min7014_ai"
+            )[:98]
+            q_desc = (
+                f"🛠️ [수학공학도구 탐구 실습 · 질문으로 설계하는 동적 매뉴얼 (1080p)]\n"
+                f"주제: {latex_to_unicode_title(title_base)} [ID: {slug_key}_Q_{lc.upper()}]\n\n"
+                f"1단계(Phase 1): 핵심 구속 조건·자유점·매개변수를 어떻게 잡아야 드래그해도 도형이 깨지지 않을지 먼저 설계를 고민합니다.\n"
+                f"2단계(Phase 2): 동적 작도 스포트라이트와 함께 MathLab·GeoGebra·AlgeoMath에서 모델이 작동하는 원리를 실습합니다.\n\n"
+                f"🎬 [일반 실습 매뉴얼 본편(1080p) 바로 보기]: {std_yt_u}\n"
+                f"👉 [수학홈페이지 MathLab 실습 실험실 바로가기]: {board_link}\n"
+                f"👉 [수학자료실 원본]: {sdoc.get('web_url', 'https://min7014.github.io/')}\n"
+                f"#수학공학도구 #실습매뉴얼 #질문하는수업 #동적기하 #MathLab #GeoGebra #mathedu"
+                if lc == "ko"
+                else f"🛠️ [Interactive Math Tool Lab · Guided Construction Manual (1080p)]\n"
+                f"Topic: {latex_to_unicode_title(title_base)} [ID: {slug_key}_Q_{lc.upper()}]\n\n"
+                f"Phase 1: Pause and design which free points, geometric constraints, and parameters keep the model invariant under dragging.\n"
+                f"Phase 2: Follow the spotlighted construction sequence across MathLab, GeoGebra, and AlgeoMath.\n\n"
+                f"🎬 [Watch Standard 1080p Tool Manual]: {std_yt_u}\n"
+                f"👉 [Practice in Interactive MathLab]: {board_link}\n"
+                f"👉 [Original Archive]: {sdoc.get('web_url', 'https://min7014.github.io/')}\n"
+                f"#MathToolGuide #MathLab #GeoGebra #DynamicGeometry #InteractiveMath #mathedu"
+            )
+            q_tags = ["수학공학도구", "실습매뉴얼", "질문하는수업", "동적기하", "MathLab", "GeoGebra", "mathedu", slug_key]
+        else:
+            q_title = (
+                f"❓ [질문하는 수학 수업] {clean_t} — 스스로 발문하고 발견하는 시각적 증명! | @min7014_ai"
+                if lc == "ko"
+                else f"❓ [Question-Asking Math] {clean_t} — Socratic Visual Proof! | @min7014_ai"
+            )[:98]
+            q_desc = (
+                f"❓ [질문하는 수학 수업 (Question-Asking Classroom Edition)]\n"
+                f"주제: {latex_to_unicode_title(title_base)} [ID: {slug_key}_Q_{lc.upper()}]\n\n"
+                f"1단계(Phase 1): 핵심 발문과 사고 멈춤 시간(Thinking Pause)을 통해 먼저 스스로 원리와 불변량을 추론합니다.\n"
+                f"2단계(Phase 2): 동적 시각 스포트라이트와 함께 왜 정리가 성립하는지 눈으로 확인합니다.\n\n"
+                f"🎬 [일반 설명 본편(1080p) 바로 보기]: {std_yt_u}\n"
+                f"👉 [수학홈페이지 질문하는 수업 인터랙티브 실험실 바로가기]: {board_link}\n"
+                f"👉 [수학자료실 원본]: {sdoc.get('web_url', 'https://min7014.github.io/')}\n"
+                f"#질문하는수업 #수학증명 #기하학 #수능수학 #시각적증명 #mathedu"
+            )
+            q_tags = ["질문하는수업", "수학증명", "기하학", "소크라테스발문", "시각적증명", "mathedu", slug_key]
         body = {
             "snippet": {
                 "title": sanitize_youtube_title(q_title),
                 "description": sanitize_youtube_description(q_desc),
-                "tags": ["질문하는수업", "수학증명", "기하학", "소크라테스발문", "시각적증명", "mathedu", slug_key],
+                "tags": q_tags,
                 "categoryId": "27",
                 "defaultLanguage": lc,
                 "defaultAudioLanguage": lc,
@@ -7928,6 +8551,15 @@ def upload_question_classroom_to_youtube(slug_key, langs=("ko",), privacy="publi
             },
         }
         try:
+            import auditor as _aud
+            _gate = _aud.verify_math_before_upload(
+                slug_key,
+                title=body["snippet"]["title"],
+                description=body["snippet"]["description"],
+            )
+            if not _gate.get("ok"):
+                print(f"  🛑 [Policy 92/93 Upload Blocked ({slug_key}/q_{lc})]: {_gate.get('errors')}", flush=True)
+                continue
             queue_and_delete_existing_youtube_videos_for_slug(
                 slug_key, editions=("question",), langs=(lc,), execute_delete_now=True
             )
@@ -8019,31 +8651,61 @@ def upload_question_short_to_youtube(slug_key, langs=("ko",), privacy="public", 
         title_base = _ko_t if lc == "ko" else (sdoc.get("title_en") or _en_t or _ko_t)
         clean_t = _smart_concise_topic_title(latex_to_unicode_title(title_base), max_len=32, lang=lc)
         cat_type = (sdoc.get("teacher_proof_analysis") or {}).get("category_type", "geometry")
-        q_hook_ko = "왜 이 공식이 항상 성립할까?" if cat_type in ("algebra", "number") else "보조선 딱 1줄, 어디에 그을까?"
-        q_hook_en = "Why does this always hold?" if cat_type in ("algebra", "number") else "Where does the 1 key line go?"
-        qsh_title = sanitize_youtube_title(
-            f"❓ 잠깐! {q_hook_ko} | {clean_t} #Shorts #수학"
-            if lc == "ko"
-            else f"❓ Wait! {q_hook_en} | {clean_t} #Shorts #Math",
-            95,
-        )
+        is_tm = (cat_type == "math_engineering_tools") or is_math_tool_manual_topic(sdoc=sdoc)
         board_link = f"https://min7014.github.io/mathedu/video_board.html?slug={slug_key}&from=yt_qshorts"
         q_yt_u = (sdoc.get("question_youtube_urls") or {}).get(lc) or (sdoc.get("youtube_urls") or {}).get(lc) or "https://www.youtube.com/@min7014_ai"
         std_yt_u = (sdoc.get("youtube_urls") or {}).get(lc) or q_yt_u
-        qsh_desc = (
-            f"❓ [질문하는 수학 수업 숏폼 (Question-Asking #Shorts)] [ID: {slug_key}_SHORT_Q_{lc.upper()}]\n"
-            f"주제: {latex_to_unicode_title(title_base)}\n\n"
-            f"잠깐! 정답을 보기 전에 화면 상단의 질문 카드를 보고 어떤 수학적 원리가 쓰였을지 3초만 생각해 보세요!\n"
-            f"❓ [1080p 질문하는 수업 풀버전 바로 보기]: {q_yt_u}\n"
-            f"🎬 [1080p 일반 설명 본편 바로 보기]: {std_yt_u}\n"
-            f"👉 [GeoGebra 직접 조작 & 수학홈페이지 실험실]: {board_link}\n"
-            f"#Shorts #질문하는수업 #수학숏폼 #기하학 #시각적증명 #mathedu"
-        )
+        if is_tm:
+            q_hook_ko = "어떤 구속 조건으로 작도할까?"
+            q_hook_en = "Which constraint builds this?"
+            qsh_title = sanitize_youtube_title(
+                f"🛠️ 잠깐! {q_hook_ko} | {clean_t} #Shorts #수학공학도구"
+                if lc == "ko"
+                else f"🛠️ Wait! {q_hook_en} | {clean_t} #Shorts #MathLab",
+                95,
+            )
+            qsh_desc = (
+                f"🛠️ [수학공학도구 탐구 실습 숏폼 (Math Tool #Shorts)] [ID: {slug_key}_SHORT_Q_{lc.upper()}]\n"
+                f"주제: {latex_to_unicode_title(title_base)}\n\n"
+                f"잠깐! 정답 설정을 보기 전에 화면 상단의 질문을 보고 어떤 자유점과 구속 조건·매개변수로 동적 모델을 설계할지 3초만 생각해 보세요!\n"
+                f"🛠️ [1080p 수학공학도구 탐구 실습 풀버전 바로 보기]: {q_yt_u}\n"
+                f"🎬 [1080p 일반 실습 매뉴얼 본편 바로 보기]: {std_yt_u}\n"
+                f"👉 [MathLab & GeoGebra 직접 조작 실습]: {board_link}\n"
+                f"#Shorts #수학공학도구 #실습매뉴얼 #동적기하 #MathLab #GeoGebra #mathedu"
+                if lc == "ko"
+                else f"🛠️ [Interactive Math Tool #Shorts] [ID: {slug_key}_SHORT_Q_{lc.upper()}]\n"
+                f"Topic: {latex_to_unicode_title(title_base)}\n\n"
+                f"Pause 3 seconds before seeing the setup! Which free points, constraints, and dynamic parameters keep this model invariant?\n"
+                f"🛠️ [Watch Full 1080p Guided Tool Lab]: {q_yt_u}\n"
+                f"🎬 [Watch Standard 1080p Math Tool Manual]: {std_yt_u}\n"
+                f"👉 [Practice in MathLab & GeoGebra]: {board_link}\n"
+                f"#Shorts #MathToolGuide #MathLab #GeoGebra #DynamicGeometry #mathedu"
+            )
+            qsh_tags = ["Shorts", "수학공학도구", "실습매뉴얼", "동적기하", "MathLab", "GeoGebra", "mathedu", slug_key]
+        else:
+            q_hook_ko = "왜 이 공식이 항상 성립할까?" if cat_type in ("algebra", "number") else "보조선 딱 1줄, 어디에 그을까?"
+            q_hook_en = "Why does this always hold?" if cat_type in ("algebra", "number") else "Where does the 1 key line go?"
+            qsh_title = sanitize_youtube_title(
+                f"❓ 잠깐! {q_hook_ko} | {clean_t} #Shorts #수학"
+                if lc == "ko"
+                else f"❓ Wait! {q_hook_en} | {clean_t} #Shorts #Math",
+                95,
+            )
+            qsh_desc = (
+                f"❓ [질문하는 수학 수업 숏폼 (Question-Asking #Shorts)] [ID: {slug_key}_SHORT_Q_{lc.upper()}]\n"
+                f"주제: {latex_to_unicode_title(title_base)}\n\n"
+                f"잠깐! 정답을 보기 전에 화면 상단의 질문 카드를 보고 어떤 수학적 원리가 쓰였을지 3초만 생각해 보세요!\n"
+                f"❓ [1080p 질문하는 수업 풀버전 바로 보기]: {q_yt_u}\n"
+                f"🎬 [1080p 일반 설명 본편 바로 보기]: {std_yt_u}\n"
+                f"👉 [GeoGebra 직접 조작 & 수학홈페이지 실험실]: {board_link}\n"
+                f"#Shorts #질문하는수업 #수학숏폼 #기하학 #시각적증명 #mathedu"
+            )
+            qsh_tags = ["Shorts", "질문하는수업", "수학숏폼", "기하학", "시각적증명", "mathedu", slug_key]
         body = {
             "snippet": {
                 "title": sanitize_youtube_title(qsh_title),
                 "description": sanitize_youtube_description(qsh_desc),
-                "tags": ["Shorts", "질문하는수업", "수학숏폼", "기하학", "시각적증명", "mathedu", slug_key],
+                "tags": qsh_tags,
                 "categoryId": "27",
                 "defaultLanguage": lc,
                 "defaultAudioLanguage": lc,
@@ -8054,6 +8716,15 @@ def upload_question_short_to_youtube(slug_key, langs=("ko",), privacy="public", 
             },
         }
         try:
+            import auditor as _aud
+            _gate = _aud.verify_math_before_upload(
+                slug_key,
+                title=body["snippet"]["title"],
+                description=body["snippet"]["description"],
+            )
+            if not _gate.get("ok"):
+                print(f"  🛑 [Policy 92/93 Upload Blocked ({slug_key}/short_q_{lc})]: {_gate.get('errors')}", flush=True)
+                continue
             queue_and_delete_existing_youtube_videos_for_slug(
                 slug_key, editions=("shorts_q",), langs=(lc,), execute_delete_now=True
             )
@@ -8081,17 +8752,30 @@ def upload_question_short_to_youtube(slug_key, langs=("ko",), privacy="public", 
             # Q-#Shorts 전용 첫 댓글(질문 참여 유도 + 1초 무료 구독 링크 + 질문하는 수업 1080p 본편 링크) 자동 게시
             try:
                 sub_link = "https://www.youtube.com/@min7014_ai?sub_confirmation=1"
-                qc_text = (
-                    f"🙋 [오늘의 발문 챌린지] 여러분은 어떤 보조선이나 원리를 먼저 떠올리셨나요? 댓글로 나만의 발상을 남겨보세요!\n\n"
-                    f"🔔 스스로 질문하고 깨치는 수학! @min7014_ai 1초 무료 구독하기:\n👉 {sub_link}\n"
-                    f"❓ 1080p 질문하는 수업 풀버전 바로 보기:\n👉 {q_yt_u}\n"
-                    f"📐 GeoGebra 직접 조작 & 질문 실험실: {board_link}"
-                    if lc == "ko"
-                    else f"🙋 [Socratic Inquiry Challenge] Which auxiliary line or invariant did you spot first? Share your thought in the comments!\n\n"
-                    f"🔔 Subscribe in 1 Click for Socratic Visual Math Proofs (@min7014_ai):\n👉 {sub_link}\n"
-                    f"❓ Watch the Full 1080p Question-Asking Proof:\n👉 {q_yt_u}\n"
-                    f"📐 Try the Interactive GeoGebra Lab: {board_link}"
-                )
+                if is_tm:
+                    qc_text = (
+                        f"🛠️ [오늘의 작도 설계 챌린지] 여러분은 어떤 자유점과 구속 조건을 먼저 잡으셨나요? 댓글로 나만의 작도 팁을 남겨보세요!\n\n"
+                        f"🔔 원리로 배우는 수학공학도구! @min7014_ai 1초 무료 구독하기:\n👉 {sub_link}\n"
+                        f"🛠️ 1080p 수학공학도구 탐구 실습 풀버전 바로 보기:\n👉 {q_yt_u}\n"
+                        f"📐 MathLab & GeoGebra 직접 실습 실험실: {board_link}"
+                        if lc == "ko"
+                        else f"🛠️ [Dynamic Construction Challenge] Which free point or geometric constraint did you set first? Share your setup tip in the comments!\n\n"
+                        f"🔔 Subscribe in 1 Click for Math Tool Construction Guides (@min7014_ai):\n👉 {sub_link}\n"
+                        f"🛠️ Watch the Full 1080p Guided Math Tool Lab:\n👉 {q_yt_u}\n"
+                        f"📐 Try Interactive MathLab & GeoGebra: {board_link}"
+                    )
+                else:
+                    qc_text = (
+                        f"🙋 [오늘의 발문 챌린지] 여러분은 어떤 보조선이나 원리를 먼저 떠올리셨나요? 댓글로 나만의 발상을 남겨보세요!\n\n"
+                        f"🔔 스스로 질문하고 깨치는 수학! @min7014_ai 1초 무료 구독하기:\n👉 {sub_link}\n"
+                        f"❓ 1080p 질문하는 수업 풀버전 바로 보기:\n👉 {q_yt_u}\n"
+                        f"📐 GeoGebra 직접 조작 & 질문 실험실: {board_link}"
+                        if lc == "ko"
+                        else f"🙋 [Socratic Inquiry Challenge] Which auxiliary line or invariant did you spot first? Share your thought in the comments!\n\n"
+                        f"🔔 Subscribe in 1 Click for Socratic Visual Math Proofs (@min7014_ai):\n👉 {sub_link}\n"
+                        f"❓ Watch the Full 1080p Question-Asking Proof:\n👉 {q_yt_u}\n"
+                        f"📐 Try the Interactive GeoGebra Lab: {board_link}"
+                    )
                 youtube.commentThreads().insert(
                     part="snippet",
                     body={"snippet": {"videoId": vid_id, "topLevelComment": {"snippet": {"textOriginal": qc_text}}}},

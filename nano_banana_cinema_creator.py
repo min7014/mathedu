@@ -958,6 +958,14 @@ def try_upload_one_nano_banana_cinema(kind: str = "long", target_slug: str | Non
                 title = vmaker.sanitize_youtube_title(gated["title"])
                 desc = gated["description"]
                 tags = gated["tags"]
+                m_gate = _aud.verify_math_before_upload(
+                    slug,
+                    title,
+                    desc,
+                    bp["comment_quiz_en"] if is_en else bp["comment_quiz_ko"],
+                )
+                if not m_gate["ok"]:
+                    continue
                 body = {
                     "snippet": {
                         "title": title,
@@ -1026,11 +1034,23 @@ def try_upload_one_nano_banana_cinema(kind: str = "long", target_slug: str | Non
                     f"📐 20년 연구 오리지널 수학자료실: https://min7014.github.io/\n"
                     f"🔔 도형·미적분 10초 눈풀이 @min7014_ai 구독!\n#Shorts #시각적증명 #도형보조선 #수학퀴즈"
                 )
+                import auditor as _aud
+                gated_sh = _aud.sanitize_and_gate_upload_payload(sh_title, desc_sh, ["Shorts", "Visual Math", "Euclidean Geometry", "Math Puzzle"] if is_en else ["Shorts", "시각적증명", "수학쇼츠", "도형보조선"])
+                sh_title = vmaker.sanitize_youtube_title(gated_sh["title"])
+                desc_sh = gated_sh["description"]
+                m_gate_sh = _aud.verify_math_before_upload(
+                    slug,
+                    sh_title,
+                    desc_sh,
+                    bp["comment_quiz_en"] if is_en else bp["comment_quiz_ko"],
+                )
+                if not m_gate_sh["ok"]:
+                    continue
                 body_sh = {
                     "snippet": {
                         "title": sh_title,
                         "description": desc_sh,
-                        "tags": ["Shorts", "Visual Math", "Euclidean Geometry", "Math Puzzle"] if is_en else ["Shorts", "시각적증명", "수학쇼츠", "도형보조선"],
+                        "tags": gated_sh["tags"],
                         "categoryId": "27",
                         "defaultLanguage": lc,
                         "defaultAudioLanguage": lc,

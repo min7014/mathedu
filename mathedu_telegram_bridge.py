@@ -640,7 +640,8 @@ def _handle_zero_credit_quick_command(raw_text: str) -> str | None:
             "• !오류패턴 (또는 !자동수리목록) : [크레딧 0] 3트랙 오류신고 정책 및 기승인 유사 오류 유형 목록 확인\n"
             "• !검색어 (또는 !검색수요 / /searches) : [크레딧 0] 사용자 검색어 분리 수집 현황 및 자료부재(0건) 제작 대기 큐 조회\n"
             "• !자료제작 [수학주제] (또는 /makelesson) : [즉시 착수] 지정 수학 주제의 6단계 디딤돌+SVG 수업자료 즉시 생성·배포\n"
-            "• !감사 (또는 !저작권 / !상표권) : [크레딧 0] 독립 감사관(auditor) 7계층 저작권·상표권·라이브 유튜브 전수 감사\n"
+            "• !감사 (또는 !저작권 / !상표권) : [크레딧 0] 독립 감사관(auditor) 8계층 저작권·상표권·수학정합성·라이브 유튜브 전수 감사\n"
+            "• !수학검증 (또는 !검산 / /mathcheck) : [크레딧 0] 전 스크립트·심층DB·Lean 4 수학적 정합성(L8) 즉시 점검\n"
             "• !보안 (또는 !보안점검 / /security) : [크레딧 0] 보안 담당관(security) 7계층 시크릿·인증·서버·XSS·인젝션 전수 점검\n"
             "• !점검 (또는 /audit) : 전 문항·전 시스템 무결성 고속 스캔\n"
             "• !브리핑 (또는 /briefing) : 수석 비서 정례 종합 브리핑\n\n"
@@ -781,6 +782,11 @@ def _handle_zero_credit_quick_command(raw_text: str) -> str | None:
         sys.path.insert(0, str(ROOT_DIR))
         import auditor
         return auditor.build_telegram_audit_summary(check_live=True, auto_fix=True)
+
+    if low in ("!수학검증", "!수학정합", "!검산", "/mathcheck", "!mathcheck"):
+        sys.path.insert(0, str(ROOT_DIR))
+        import auditor
+        return auditor.build_telegram_math_check_summary()
 
     if low in ("!보안", "!보안점검", "!보안감사", "/security", "!security"):
         sys.path.insert(0, str(ROOT_DIR))
@@ -1054,7 +1060,8 @@ def run_agy_prompt(user_text: str) -> str:
         "1. 이 응답의 표준 출력(stdout) 자체가 텔레그램 데몬에 의해 자동으로 선생님의 텔레그램으로 전송됩니다.\n"
         "2. 따라서 절대 `mathedu_telegram_bridge.py --reply`나 `--listen-once` 명령을 직접 실행하지 마십시오.\n"
         "3. [핵심 위주 초간결 보고 원칙 (Policy 84)]: 배경 설명·수식어·장황한 서술을 모두 생략하고, 모바일에서 한눈에 읽히도록 '결론 · 핵심 수치 · 변경/링크'만 3~7줄 이내 개조식(•)으로 짧게 보고하십시오.\n"
-        "4. GEMINI.md의 원칙(수학교육과 비수학 영역의 분리, 완전 자율 실행, 선택지/되묻기 금지)을 준수하여 답변 본문만 출력하십시오.\n\n"
+        "4. GEMINI.md의 원칙(수학교육과 비수학 영역의 분리, 완전 자율 실행, 선택지/되묻기 금지)을 준수하여 답변 본문만 출력하십시오.\n"
+        "5. [상시 수학적 정합성 검증 원칙 (Policy 92)]: 모든 수식·정리·반례·정의역·계산 결과는 답변·제작·배포 전 반드시 수학적으로 참인지 재검산하고, 오류 발견 시 즉시 교정하십시오.\n\n"
         f"[최근 텔레그램 대화 맥락]\n{hist_block}\n\n"
         f"[선생님의 새 텔레그램 메시지]\n{user_text}"
     )

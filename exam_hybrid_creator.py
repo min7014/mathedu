@@ -1483,6 +1483,14 @@ def try_upload_one_exam_hybrid(kind: str = "long") -> dict | None:
                 gated = _aud.sanitize_and_gate_upload_payload(raw_title, raw_desc, raw_tags)
                 title = vmaker.sanitize_youtube_title(gated["title"])
                 desc = gated["description"]
+                m_gate = _aud.verify_math_before_upload(
+                    slug,
+                    title,
+                    desc,
+                    bp["comment_quiz_en"] if is_en else bp["comment_quiz_ko"],
+                )
+                if not m_gate["ok"]:
+                    continue
                 body = {
                     "snippet": {
                         "title": title,
@@ -1527,20 +1535,33 @@ def try_upload_one_exam_hybrid(kind: str = "long") -> dict | None:
                     render_exam_hybrid_bundle(bp, lang_code=lc)
                 if not s_mp4.exists():
                     continue
-                sh_title = vmaker.sanitize_youtube_title(bp["short_title_en"] if is_en else bp["short_title_ko"])
+                sh_title_raw = bp["short_title_en"] if is_en else bp["short_title_ko"]
                 long_u = ex_urls[lc]
-                desc_sh = (
+                desc_sh_raw = (
                     f"🎬 Watch Full 5-Sec Visual Proof Breakdown (1080p): {long_u}\n"
                     f"🔔 Subscribe @min7014_ai for daily original visual math proofs!\n#Shorts #VisualProof #GeometryProof #MathPuzzle"
                     if is_en
                     else f"🎬 1080p 5초 보조선 해체 풀버전 바로 보기: {long_u}\n"
                     f"🔔 도형·미적분 10초 눈풀이 @min7014_ai 구독!\n#Shorts #시각적증명 #도형보조선 #수학퀴즈"
                 )
+                sh_tags_raw = ["Shorts", "Math Puzzle", "Visual Math", "Geometry Proof"] if is_en else ["Shorts", "수학쇼츠", "시각적증명", "보조선"]
+                import auditor as _aud
+                gated_sh = _aud.sanitize_and_gate_upload_payload(sh_title_raw, desc_sh_raw, sh_tags_raw)
+                sh_title = vmaker.sanitize_youtube_title(gated_sh["title"])
+                desc_sh = gated_sh["description"]
+                m_gate_sh = _aud.verify_math_before_upload(
+                    slug,
+                    sh_title,
+                    desc_sh,
+                    bp["comment_quiz_en"] if is_en else bp["comment_quiz_ko"],
+                )
+                if not m_gate_sh["ok"]:
+                    continue
                 body_sh = {
                     "snippet": {
                         "title": sh_title,
                         "description": desc_sh,
-                        "tags": ["Shorts", "Math Puzzle", "Visual Math", "Geometry Proof"] if is_en else ["Shorts", "수학쇼츠", "시각적증명", "보조선"],
+                        "tags": gated_sh["tags"],
                         "categoryId": "27",
                         "defaultLanguage": lc,
                         "defaultAudioLanguage": lc,

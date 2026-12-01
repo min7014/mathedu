@@ -1184,6 +1184,14 @@ def try_upload_one_issue_insight(kind: str = "long", force_slug: str | None = No
                     pass
                 gated = _aud.sanitize_and_gate_upload_payload(raw_title, raw_desc, raw_tags)
                 title = vmaker.sanitize_youtube_title(gated["title"])
+                m_gate = _aud.verify_math_before_upload(
+                    slug,
+                    title,
+                    gated["description"],
+                    bp["comment_quiz_en"] if is_en else bp["comment_quiz_ko"],
+                )
+                if not m_gate["ok"]:
+                    continue
                 body = {
                     "snippet": {
                         "title": title,
@@ -1256,6 +1264,14 @@ def try_upload_one_issue_insight(kind: str = "long", force_slug: str | None = No
                 raw_sh_tags = ["Shorts", "Mathematics Education", "Visual Proof"] if is_en else ["Shorts", "수학교육", "시각적증명", "수학이슈"]
                 gated_sh = _aud.sanitize_and_gate_upload_payload(raw_sh_title, raw_sh_desc, raw_sh_tags)
                 sh_title = vmaker.sanitize_youtube_title(gated_sh["title"])
+                m_gate_sh = _aud.verify_math_before_upload(
+                    slug,
+                    sh_title,
+                    gated_sh["description"],
+                    bp["comment_quiz_en"] if is_en else bp["comment_quiz_ko"],
+                )
+                if not m_gate_sh["ok"]:
+                    continue
                 body_sh = {
                     "snippet": {
                         "title": sh_title,

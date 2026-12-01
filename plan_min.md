@@ -1057,3 +1057,26 @@ python -X utf8 pr.py status
      - **URL·DOM XSS & 258개 문항 GeoGebra Iframe 방어 (`mathedu-room.js`, `min7014_matcher.py`, `board/archive.html`, `offline/archive.html`)**: `?gift_from=` 인라인 `onclick` 속성 탈출 차단(`data-gift-from`), `?steps=` 숫자 정규화, `?pack=` 슬러그 화이트리스트(`/^[A-Za-z0-9_-]{1,80}$/`), 전역 `window.toggleMinGgb` `geogebra.org` HTTPS 도메인 강제 검증 적용.
      - **오픈 리다이렉트 & 클리닉/인쇄 워크시트 HTML 이스케이프 (`home2.html`, `home_check.html`, `index.html`, `live_board.html`, `video_board.html`, `mathedu-skills-suite.js`)**: `?goto=` 슬러그 제한, `localStorage`/유레카 노트·활동지 출력 전체 HTML 이스케이프, 인라인 검색 `onclick` ➔ `data-smart-q` 전환.
      - **리버스 탭내빙·Referrer 유출 방지 & PWA 캐시 무효화 (`index.html`, `mathlab.html`, `create.html`, `video_studio.html`, `dashboard.html`, `game.html`, `csat2027.html`, `sw.js`)**: 전 핵심 진입 페이지 `strict-origin-when-cross-origin`, 외부 새창 `rel="noopener noreferrer"`/`'noopener'`, `sw.js` 캐시 갱신(`mathedu-play-v20261123-sec2`) 및 `security.py` `S6` 상시 감시 편입.
+
+### [Policy 92] 상시 수학적 정합성·진리값 절대 검증 원칙 (`2026-11-27` 확정 · 회장님 텔레그램 지시)
+- **회장님(`min7014`) 원문 지시 (`2026-11-27`)**:
+  > *"항상 수학적으로 맞는지 확인할것"*
+- **구현 및 운영 원칙**:
+  1. **[`auditor.py` L8 수학적 정합성 전수 감사 신설 (`L8_math_correctness`)]**: 684+ 스크립트·패키지, `assets/min7014_deep_knowledge.json` 1,132+ 항목, `assets/lean_formal_proofs.json`(14종 `0 sorry`)을 대상으로 개념 혼동(포물선·타원·쌍곡선, 메넬라우스·체바, 거듭제곱근·제곱근, 외심·내심, 제곱근·피보나치, 사이클로이드·초점, 역수 나눗셈·유리화) 및 미변환 LaTeX 누출을 0-크레딧으로 전수 검사한다.
+  2. **[전 유튜버 업로드 Fail-Closed 수학 하드 게이트 (`verify_math_before_upload`)]**: `exam_hybrid_creator.py`, `nano_banana_cinema_creator.py`, `math_issue_insight_creator.py`, `finance.py`가 `videos().insert()` 호출 직전 반드시 `auditor.verify_math_before_upload()`를 호출하여 불합격 시 업로드를 즉시 차단하고 `.agents/math_gate_blocks.log`에 기록한다.
+  3. **[텔레그램 0-크레딧 `!수학검증` & `secretary.py` L8 관제]**: `mathedu_telegram_bridge.py`에 `!수학검증`(`!검산`, `/mathcheck`) 0-크레딧 명령과 `run_agy_prompt` 상시 수식·정의역·계산 재검산 지침을 탑재하고, `secretary.py` 브리핑에 L8 수학 검증 수치를 통합 보고한다.
+  4. **[선제적 오개념 즉시 교정]**: `assets/min7014_deep_knowledge.json` 내 구버전 제곱근 문구가 잔존하던 거듭제곱근 3개 항목(`MIN-KB-0281`, `MIN-KB-0975`, `MIN-KB-0976`)과 영문 증명 2페이지(`en/proofs/power-root-2020/index.html`, `en/proofs/radical-root/index.html`)를 $x^n = a$ 기준($n$ 홀수: 실근 1개, $n$ 짝수: $a>0$ 2개/$a=0$ 1개/$a<0$ 0개)으로 즉시 교정했다.
+
+### [Policy 93] 수학공학도구 매뉴얼·강의록·교구활동 vs 수학 정리 증명 완전 분리 원칙 (`2026-12-02` 확정 · 회장님 지시)
+- **회장님(`min7014`) 원문 지적 (`2026-12-02`)**:
+  > *"https://www.youtube.com/shorts/mjdCWFyT2_4 은 메뉴얼인데 왜 증명으로 하고 있나? 이 물음에 대해 어떻게 조취를 취하고 있나?"*
+- **근본 원인 규명**:
+  - `mjdCWFyT2_4`(`2021042605_SHORT_Q_KO`)는 `[수학공학도구 2.2] 동적 매개변수를 활용한 제한된 범위에서 이차함수의 최댓값과 최솟값` 실습 매뉴얼 PDF임에도, ① `upload_question_short_to_youtube()`, `render_question_short_vertical()`, `condense_question_narration_for_shorts()`, `upload_question_classroom_to_youtube()`, `upload_short_to_youtube()`, `upload_slug_to_youtube()` 및 `build_youtube_metadata_for_lang()`의 영문 연속정주행 블록(`binge_en`), `finance.py` 마스터클래스 제목 교정기 등에서 `is_math_tool_manual_topic()` 분기가 누락되어 `"보조선 딱 1줄"`, `"시각적 증명"`, `"핵심 수학 증명 총정리"` 문구가 혼입되었고, ② 기존 22개 매뉴얼 스크립트·구버전 로컬 MP4가 재생성 전 상태였으며, ③ `auditor.py` L8에 매뉴얼-증명 분리 하드 게이트가 없어 통과되고 있었다.
+- **조치 및 영구 방어 체계**:
+  1. **[생성·렌더링·업로드 전 구간 코드 봉쇄 (`min7014_video_maker.py`, `finance.py`)]**: `MATH_TOOL_MANUAL_SLUGS` 22종 및 `is_math_tool_manual_topic()` 판별을 일반·질문 본편/쇼츠 렌더링, TTS 내레이션 압축, 다국어 메타·첫 댓글, `finance.py` 마스터클래스 제목 교정기까지 100% 확장하고, 전 쇼츠·질문수업 업로더에도 `auditor.verify_math_before_upload()` Fail-Closed 게이트를 전면 의무화했다.
+  2. **[`auditor.py` L8 Check #14 신설]**: 매뉴얼·강의록·교구활동의 `category_type`(`math_engineering_tools`) 오분류 및 스크립트·4대 패키지·`assets/min7014_deep_knowledge.json` 내 증명 프레이밍(`시각적 증명`, `보조선 딱 1줄`, `Visual Proof` 등) 잔존 시 즉시 불합격 차단한다.
+  3. **[22개 매뉴얼 스크립트 & 지식 DB 64건 전수 재생성]**: 22개 매뉴얼 스크립트(`2018092501`, `2019062401`, `2019062801`, `2019072302`, `2021042603`~`2021042618`, `2025020701`, `math20220527001`) 및 `assets/min7014_deep_knowledge.json` 64건을 `math_engineering_tools` 매뉴얼 프레이밍으로 전면 재빌드하고 구버전 로컬 MP4·SRT 캐시를 제거했다.
+  4. **[라이브 유튜브 `@min7014_ai` 9편 전수 교정]**:
+     - 질문 쇼츠 2편 재렌더링·삭제 교체: `mjdCWFyT2_4`(`2021042605`) ➔ `https://youtube.com/shorts/xwbGGHnCCXw`, `Nuc8vxUy29M`(`2021042618`) ➔ `https://youtube.com/shorts/-Lk6uhzRDVU`
+     - 1080p 매뉴얼 본편 4편(`c17PD0Oe0BU`, `d9qIU0GKWF4`, `wOr_7G2iPR0`, `E2_aaL4ddCI`) 라이브 제목·설명·태그·커스텀 썸네일 즉시 교정 및 데몬 풀재렌더링(`needs_youtube_upload=True`) 예약
+     - 매뉴얼 마스터클래스 3편(`7Fu3kio9QSw` Vol.56, `4gyzj1nw61s` Vol.55, `IQ9WajqkTmw` Vol.54) 라이브 제목·설명·태그 교정 완료
