@@ -4081,6 +4081,10 @@ CONCISE_TITLE_REWRITES_KO = {
     "직선이 평면과 수직일 때 이 직선을 포함하는 모든 평면은": "수직인 직선을 포함하는 평면과 밑평면의 수직 정리",
     "선분과 직선 위의 한 점을 가지고": "선분과 직선 위의 점을 이용한 평행선·수선 작도",
     "준선과 초점이 있고 준선 상의 한 점을 지나는 수직선이": "초점과 준선을 이용한 포물선 위의 점 작도하기",
+    "주어진 선분과 주어진 직선 상의 한 점으로 직각삼각형": "선분과 직선 위의 점으로 직각삼각형 작도하기",
+    "두 선분의 교점이 있을 때 교점에서 각각의 선분의 끝점에서": "두 현의 교점과 네 점이 한 원 위에 있을 조건 (방멱정리의 역)",
+    "원의 중심에서 현에 내린 수선은 그 현을 수직이등분한다": "원의 중심에서 현에 내린 수선의 성질",
+    "한 평면에 위에 있지 않은 세 직선 a, b, c가": "공간에서 평행한 세 직선의 추이성 (a∥b, b∥c ⟹ a∥c)",
 }
 
 CONCISE_TITLE_REWRITES_EN = {
@@ -4160,6 +4164,9 @@ CONCISE_TITLE_REWRITES_EN = {
     "타원상의 한 점에서 접선이 있을 때 이 접선과 수직인 타원의 접선을 작도": "Constructing a Perpendicular Tangent to an Ellipse",
     "타원상의 한 점에서 접선이 있을 때 초점에서 접선의 수선의 발의 자취는": "Pedal Circle of an Ellipse (Auxiliary Circle Proof)",
     "타원이 주어졌을 때 초점과 두 초첨에서 떨어진 거리를 작도": "Constructing the Foci & Focal Radii of an Ellipse",
+    "When there is an intersection on the extension line of two non-intersecting": "Converse of Power of a Point (4 Concyclic Points)",
+    "The foot of the perpendicular from the vertex opposite of the longest side": "Altitude to the Longest Side of a Triangle Proof",
+    "If two straight lines are parallel and in a plane one straight line is incl": "Line Parallel to a Plane Theorem in 3D Space",
 }
 
 
@@ -4256,14 +4263,14 @@ def _smart_concise_topic_title(raw_title: str, max_len: int = 38, lang: str = "k
         return exact_formula_map_ko[t]
 
     if lang == "en":
-        # 긴 키부터 우선 매칭하여 부분 접두사 충돌 방지
+        # 긴 키부터 전체 접두사 기준으로 우선 매칭하여 부분 절단 충돌(예: 포물선 방정식 vs 접선) 방지
         for k, v in sorted(CONCISE_TITLE_REWRITES_EN.items(), key=lambda x: -len(x[0])):
-            if t.lower().startswith(k.lower()[:34]):
+            if t.lower().startswith(k.lower()):
                 t = v
                 break
     else:
         for k, v in sorted(CONCISE_TITLE_REWRITES_KO.items(), key=lambda x: -len(x[0])):
-            if t.startswith(k[:18]):
+            if t.startswith(k):
                 t = v
                 break
     t = _balance_parentheses(t)

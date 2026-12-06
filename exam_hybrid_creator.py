@@ -1005,10 +1005,71 @@ def get_all_ranked_exam_blueprints(max_dynamic: int = 120) -> list[dict]:
             dyn_cands.append((-boost, abs(len(pages) - 14), sp.stem, sdoc))
 
         dyn_cands.sort(key=lambda x: (x[0], x[1], x[2]))
+        used_t_ko = {b["title_ko"].strip().lower() for b in result}
+        used_t_en = {b["title_en"].strip().lower() for b in result}
+        used_sh_ko = {b["short_title_ko"].strip().lower() for b in result}
+        used_sh_en = {b["short_title_en"].strip().lower() for b in result}
+
+        def _make_ko_titles(kc: str) -> tuple[str, str]:
+            t_k = f"✨ 공식 너머의 필연성! 보조선과 대칭으로 읽는 기하 직관 | {kc} 시각적 증명"
+            s_k = f"❓ 공식 없이 눈으로 보이시나요? {kc} 시각적 통찰! #Shorts"
+            return t_k[:100].strip(), s_k[:100].strip()
+
+        def _make_en_titles(ec: str) -> tuple[str, str]:
+            t_e = f"✨ Beyond Rote Formulas—See Why It Must Hold | {ec} Visual Proof"
+            s_e = f"❓ Can You Spot Why {ec} Works Visually? #Shorts"
+            return t_e[:100].strip(), s_e[:100].strip()
+
         for _, _, slug, sdoc in dyn_cands[:max_dynamic]:
-            ko_t, en_t = vm.split_bilingual_title(sdoc.get("title", ""))
+            raw_full = str(sdoc.get("title") or "")
+            ko_t, en_t = vm.split_bilingual_title(raw_full)
             ko_c = vm._smart_concise_topic_title(vm.latex_to_unicode_title(ko_t).strip(), max_len=26, lang="ko")
             en_c = vm._smart_concise_topic_title(vm.latex_to_unicode_title((sdoc.get("title_en") or en_t or ko_c).split("—")[0].strip()), max_len=38, lang="en")
+
+            # 핵심 부호/매개변수 판별자 보존 (예: 제한된 범위 이차함수 a>0 vs a<0)
+            norm_raw = f"{raw_full} {sdoc.get('title_en', '')}".replace("＞", ">").replace("＜", "<").replace(" ", "")
+            if "a>0" in norm_raw and "a>0" not in ko_c.replace(" ", ""):
+                ko_c = f"{ko_c} (a>0)"
+            elif "a<0" in norm_raw and "a<0" not in ko_c.replace(" ", ""):
+                ko_c = f"{ko_c} (a<0)"
+            if "a>0" in norm_raw and "a>0" not in en_c.replace(" ", ""):
+                en_c = f"{en_c} (a>0)"
+            elif "a<0" in norm_raw and "a<0" not in en_c.replace(" ", ""):
+                en_c = f"{en_c} (a<0)"
+
+            title_ko, short_title_ko = _make_ko_titles(ko_c)
+            if title_ko.lower() in used_t_ko or short_title_ko.lower() in used_sh_ko:
+                cand_ko = f"{ko_c} ({slug[:4]})"
+                title_ko, short_title_ko = _make_ko_titles(cand_ko)
+                if title_ko.lower() in used_t_ko or short_title_ko.lower() in used_sh_ko:
+                    part_n = 2
+                    while True:
+                        cand_ko = f"{ko_c} ({slug[:4]}·{part_n}편)"
+                        title_ko, short_title_ko = _make_ko_titles(cand_ko)
+                        if title_ko.lower() not in used_t_ko and short_title_ko.lower() not in used_sh_ko:
+                            break
+                        part_n += 1
+                ko_c = cand_ko
+
+            title_en, short_title_en = _make_en_titles(en_c)
+            if title_en.lower() in used_t_en or short_title_en.lower() in used_sh_en:
+                cand_en = f"{en_c} ({slug[:4]})"
+                title_en, short_title_en = _make_en_titles(cand_en)
+                if title_en.lower() in used_t_en or short_title_en.lower() in used_sh_en:
+                    part_n = 2
+                    while True:
+                        cand_en = f"{en_c} ({slug[:4]} Part {part_n})"
+                        title_en, short_title_en = _make_en_titles(cand_en)
+                        if title_en.lower() not in used_t_en and short_title_en.lower() not in used_sh_en:
+                            break
+                        part_n += 1
+                en_c = cand_en
+
+            used_t_ko.add(title_ko.lower())
+            used_t_en.add(title_en.lower())
+            used_sh_ko.add(short_title_ko.lower())
+            used_sh_en.add(short_title_en.lower())
+
             p0 = (sdoc.get("pages") or [{}])[0]
             p_last = (sdoc.get("pages") or [{}])[-1]
             q0_ko = (p0.get("step_question_ko") or f"도형에서 어떤 보조선 한 줄이 {ko_c}을 즉시 증명할까요?").strip()
@@ -1027,10 +1088,10 @@ def get_all_ranked_exam_blueprints(max_dynamic: int = 120) -> list[dict]:
                 "figure_caption_en": en_c,
                 "answer_label_ko": end_ko or f"보조선과 기하 불변량으로 [{ko_c}] 원리 완전 증명!",
                 "answer_label_en": end_en or f"One visual auxiliary clue illuminates [{en_c}] completely!",
-                "title_ko": f"✨ 공식 너머의 필연성! 보조선과 대칭으로 읽는 기하 직관 | {ko_c} 시각적 증명",
-                "title_en": f"✨ Beyond Rote Formulas—See Why It Must Hold | {en_c} Visual Proof",
-                "short_title_ko": f"❓ 공식 없이 눈으로 보이시나요? {ko_c} 시각적 통찰! #Shorts",
-                "short_title_en": f"❓ Can You Spot Why {en_c} Works Visually? #Shorts",
+                "title_ko": title_ko,
+                "title_en": title_en,
+                "short_title_ko": short_title_ko,
+                "short_title_en": short_title_en,
                 "act1_ko": f"잠깐! {ko_c} 관련 원리를 공식으로만 외우면 조금만 조건이 달라져도 흐름을 놓치기 쉽습니다. 도형 속 핵심 단서가 눈앞에 보이시나요?",
                 "act1_en": f"Wait! Memorizing {en_c} blindly hides why it is true whenever conditions shift. Can you spot the visual invariant directly?",
                 "act3_ko": f"결국 이 시각적 원리 하나로 {ko_c}의 필연성이 눈앞에서 명쾌하게 증명됩니다! 수학의 본질을 그림으로 깨치는 시각 증명 아틀리에, 지금 바로 채널 구독을 눌러 두세요!",

@@ -575,6 +575,18 @@ def run_full_audit(auto_fix: bool = False, check_live_youtube: bool = False) -> 
                 f"{rel_sr}: Policy 94 위반 — 과속 TTS rate(+10% 이상) 잔존 (강의 동일 +8% 기준)"
             )
 
+    # _smart_concise_topic_title 접두사 절단 매칭 회귀 차단 ([:18] / [:34] 금지)
+    vm_p = ROOT_DIR / "min7014_video_maker.py"
+    if vm_p.exists():
+        vm_code = "\n".join(
+            ln for ln in vm_p.read_text(encoding="utf-8", errors="ignore").splitlines()
+            if not ln.lstrip().startswith("#")
+        )
+        if "startswith(k.lower()[:34])" in vm_code or "startswith(k[:18])" in vm_code:
+            findings["L7_visual_integrity"].append(
+                "min7014_video_maker.py: _smart_concise_topic_title 접두사 절단 매칭([:18]/[:34]) 회귀 감지"
+            )
+
     # genie3_world_controller.py 3D 입체 은선(점선)·구-타원 차폐(Ray-Sphere Occlusion)·실루엣 외접 무결성 점검 (Policy 67)
     gw_file = ROOT_DIR / "genie3_world_controller.py"
     if gw_file.exists():
