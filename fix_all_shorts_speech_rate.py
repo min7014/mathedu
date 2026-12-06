@@ -76,9 +76,16 @@ def _read_json(path: Path, default=None):
 
 def _write_json(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
+    for attempt in range(5):
+        try:
+            tmp.replace(path)
+            return
+        except (PermissionError, OSError):
+            if attempt == 4:
+                raise
+            time.sleep(0.15)
 
 
 def _send_telegram_safe(text: str) -> None:
@@ -201,11 +208,23 @@ def build_audit_and_tasks() -> dict:
         key = (edition, slug, lang)
         vid = vmaker.extract_youtube_video_id(yt_url) if yt_url else ""
         fixed = _is_item_fixed(sdoc or {}, edition, lang, mp4_path)
+        pkg_field = {
+            "short_q": "question_shorts_packages",
+            "short_std": "shorts_packages",
+            "short_idea": "creative_idea_shorts_packages",
+            "exam_hybrid": "exam_hybrid_packages",
+            "nano_banana": "nano_banana_packages",
+            "issue_insight": "issue_insight_packages",
+        }.get(edition, "")
+        pkg = (((sdoc or {}).get(pkg_field) or {}).get(lang) or {}) if pkg_field else {}
+        yt_replaced = bool(isinstance(pkg, dict) and pkg.get("speech_rate_youtube_replaced"))
         prev = tasks_by_key.get(key)
         if prev:
             if yt_url and not prev["youtube_url"]:
                 prev["youtube_url"] = yt_url
                 prev["video_id"] = vid
+            if yt_replaced:
+                prev["youtube_replaced"] = True
             return
         tasks_by_key[key] = {
             "key": f"{edition}:{slug}:{lang}",
@@ -217,6 +236,7 @@ def build_audit_and_tasks() -> dict:
             "youtube_url": yt_url,
             "video_id": vid,
             "fixed": fixed,
+            "youtube_replaced": yt_replaced,
             "tier": 2,
         }
 
@@ -273,6 +293,7 @@ def build_audit_and_tasks() -> dict:
         if not t["video_id"]:
             continue
         prev = prev_rq_by_vid.get(t["video_id"], {})
+        is_replaced = bool(prev.get("youtube_replaced", False) or t.get("youtube_replaced", False))
         replace_items.append({
             "video_id": t["video_id"],
             "youtube_url": t["youtube_url"],
@@ -281,7 +302,7 @@ def build_audit_and_tasks() -> dict:
             "lang": t["lang"],
             "local_mp4": t["local_mp4"],
             "local_fixed": t["fixed"],
-            "youtube_replaced": bool(prev.get("youtube_replaced", False)),
+            "youtube_replaced": is_replaced,
             "new_video_id": prev.get("new_video_id", ""),
             "new_youtube_url": prev.get("new_youtube_url", ""),
             "replaced_at": prev.get("replaced_at", ""),
@@ -526,8 +547,10 @@ def run_replace_youtube(limit: int = 5) -> int:
         return 0
 
     replaced_now = 0
+    stop_reason = "done"
     for item in rq.get("items") or []:
         if replaced_now >= limit:
+            stop_reason = "limit"
             break
         if not item.get("local_fixed") or item.get("youtube_replaced"):
             continue
@@ -651,21 +674,31 @@ def run_replace_youtube(limit: int = 5) -> int:
                 except Exception:
                     pass
 
+            replaced_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             sdoc = json.loads(sp.read_text(encoding="utf-8"))
             sdoc.setdefault(url_field, {"ko": "", "en": ""})[lang] = new_url
             if isinstance((sdoc.get(pkg_field) or {}).get(lang), dict):
                 sdoc[pkg_field][lang]["needs_youtube_upload"] = False
                 sdoc[pkg_field][lang]["uploaded_video_id"] = new_vid
+                sdoc[pkg_field][lang]["speech_rate_youtube_replaced"] = True
+                sdoc[pkg_field][lang]["speech_rate_old_video_id"] = old_vid
+                sdoc[pkg_field][lang]["speech_rate_replaced_at"] = replaced_at
             sp.write_text(json.dumps(sdoc, ensure_ascii=False, indent=2), encoding="utf-8")
             vmaker.update_video_catalog()
 
-            item["youtube_replaced"] = True
-            item["new_video_id"] = new_vid
-            item["new_youtube_url"] = new_url
-            item["replaced_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-            rq["youtube_replaced_done"] = sum(1 for r in rq["items"] if r.get("youtube_replaced"))
-            rq["local_fixed_ready"] = sum(1 for r in rq["items"] if r.get("local_fixed") and not r.get("youtube_replaced"))
-            _write_json(REPLACE_QUEUE_PATH, rq)
+            # task-234가 갱신한 local_fixed 값을 보존하기 위해 최신 큐 파일을 다시 읽어 병합 저장
+            fresh_rq = _read_json(REPLACE_QUEUE_PATH, rq) or rq
+            for r_it in fresh_rq.get("items") or []:
+                if r_it.get("video_id") == old_vid:
+                    r_it["youtube_replaced"] = True
+                    r_it["new_video_id"] = new_vid
+                    r_it["new_youtube_url"] = new_url
+                    r_it["replaced_at"] = replaced_at
+            fresh_rq["youtube_replaced_done"] = sum(1 for r in fresh_rq.get("items") or [] if r.get("youtube_replaced"))
+            fresh_rq["local_fixed_ready"] = sum(1 for r in fresh_rq.get("items") or [] if r.get("local_fixed") and not r.get("youtube_replaced"))
+            fresh_rq["updated_at"] = replaced_at
+            _write_json(REPLACE_QUEUE_PATH, fresh_rq)
+            rq = fresh_rq
 
             _send_telegram_safe(
                 f"♻️ [Policy 94 숏폼 말속도(+8%) 유튜브 교체 완료]\n• 기존: https://youtube.com/shorts/{old_vid}\n• 신규: {new_url}\n• 제목: {title}"
@@ -676,8 +709,10 @@ def run_replace_youtube(limit: int = 5) -> int:
             print(f"⚠️ [Replace Error ({old_vid})]: {e}", flush=True)
             if any(k in str(e) for k in ("quotaExceeded", "uploadLimitExceeded", "rateLimitExceeded")):
                 vmaker.mark_token_quota_exhausted(tok_path, 900)
+                stop_reason = "quota"
                 break
 
+    print(f"Replaced {replaced_now} live YouTube Shorts; stop_reason={stop_reason}", flush=True)
     return replaced_now
 
 
@@ -694,7 +729,9 @@ def main():
     if not any((args.audit, args.fix_tier0, args.fix_all, args.replace_youtube)):
         args.audit = True
 
-    audit_doc = build_audit_and_tasks()
+    audit_doc = None
+    if any((args.audit, args.fix_tier0, args.fix_all)) or not REPLACE_QUEUE_PATH.exists():
+        audit_doc = build_audit_and_tasks()
 
     if args.audit:
         print(json.dumps({

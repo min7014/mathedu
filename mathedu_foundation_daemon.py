@@ -822,6 +822,13 @@ def run_continuous_foundation_loop(single_cycle=False):
     except Exception as pr_err:
         print(f"[PR Agent Notice] {pr_err}", flush=True)
     try:
+        import fix_all_shorts_speech_rate as _fassr
+        _sr_rep = _fassr.run_replace_youtube(limit=6)
+        if _sr_rep:
+            print(f"♻️ [Policy 94 Auto-Replacer] Replaced {_sr_rep} live YouTube Short(s) with lecture-speed (+8%) edition.", flush=True)
+    except Exception as sr_err:
+        print(f"[Policy 94 Auto-Replacer Notice] {sr_err}", flush=True)
+    try:
         import finance
         finance.run_autonomous_finance_cycle()
     except Exception as fin_err:

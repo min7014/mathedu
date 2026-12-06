@@ -376,6 +376,7 @@ python -X utf8 pr.py status
 - ✅ **65. 전담 사이버보안·계정인증·시크릿·인프라 방어 에이전트(`security`) 상시 가동 원칙 (`2026-11-23` 신설 · 8대 전문 에이전트 체제)**
 - ✅ **66. 상시 수학적 정합성·진리값 절대 검증 원칙 (`2026-11-27` 확정 · `Policy 92`)**
 - ✅ **67. 수학공학도구 매뉴얼·강의록·교구활동 vs 수학 정리 증명 완전 분리 원칙 (`2026-12-02` 확정 · `Policy 93`)**
+- ✅ **68. 전 숏폼(#Shorts) 강의 동일 말속도(`+8%`) 통일 및 `atempo` 배속 영구 금지 원칙 (`2026-12-06` 확정 · `Policy 94`)**
 - ✅ **18. 8대 아키타입 맞춤 네온 시네마 썸네일(배너 블라인드니스 제거) & 5초 암산 챌린지 고정댓글(`build_viral_comment_puzzle`) & 마스터클래스 Vol.1~3 확장 정책**
 - ✅ **19. 비수학 공지/목차 페이지 영구 퍼지 및 350+ 전 주제 한/영 제목 단어·조사·전치사 절단 ZERO 전수 검증 정책**
 <!-- AUTO_SYNC_POLICY_REGISTRY_END -->
@@ -1095,3 +1096,4 @@ python -X utf8 pr.py status
      - 전수 감사 결과: 고유 쇼츠 총 **3,401편**(라이브 유튜브 **415편** + 잔여 로컬 2,968편 + Tier 0 37편).
      - **Tier 0 핵심 37편 100% 즉시 재렌더링 완료**: `bl9aJcODAw4`(`2016012801_short_q_ko`, `44.58s ➔ 77.8s`), `2012100302_exam_short_ko`(`32.92s ➔ 35.93s`), `nano_banana` 14편(예: `2017090101:ko` `39.6s ➔ 64.5s`), `issue_insight` 12편, `bridge_short`(`33.71s ➔ 36.83s`) 전량 강의 동일 말속도(`+8%`, `atempo=False`) 적용 완료.
      - **전체 백그라운드 일괄 수리 & 라이브 교체 큐**: `fix_all_shorts_speech_rate.py --fix-all --workers 3` 무창(`CREATE_NO_WINDOW`) 워커가 Tier 1(라이브 415편) ➔ Tier 2(잔여 로컬 전수)를 재개 가능 체크포인트로 순차 재렌더링하며, 만료된 OAuth(`youtube_token_min7014_ai.json`)는 `--reauth-ai` 재인증 후 `--replace-youtube`로 `bl9aJcODAw4`를 0순위로 하여 안전 삭제·재업로드 교체한다(기존 라이브 URL 보존).
+     - **실전 라이브 교체 1차 실행 완료 (`2026-12-06 18:00 KST`)**: OAuth 재인증 직후 `--replace-youtube --limit 50`으로 **50편 즉시 삭제·재업로드 교체 완료**(`bl9aJcODAw4` ➔ `https://youtube.com/shorts/i7gtDoGMpQ0` `PT1M18S`, `exam_hybrid` 2편 `yY3-rCOHQn8`·`MdaWzueJ998`, `nano_banana` 14편 전수, `short_std` 2편, `short_q` 31편 등) 및 `mathedu_foundation_daemon.py`에 매 사이클 `run_replace_youtube(limit=6)` 자동 순차 교체 훅을 상시 연동했다.
