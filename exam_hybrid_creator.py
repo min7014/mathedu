@@ -703,12 +703,12 @@ def _encode_single_card_segment(frame_img: Image.Image, mp3_path: Path, out_mp4:
     return dur
 
 
-def render_exam_hybrid_bundle(bp: dict, lang_code: str = "ko") -> dict:
+def render_exam_hybrid_bundle(bp: dict, lang_code: str = "ko", short_only: bool = False) -> dict:
     """
     단일 블루프린트에 대해:
     1) 1080p 16:9 '실전 문제 → min7014 시각 증명 → 5초 해체' 본편 (3~5분 스윗스팟) + 전용 썸네일
-    2) 1080x1920 9:16 '실전 x=? 3초 챌린지 Q-#Shorts' (32~42초 스와이프 방어 포맷)
-    두 가지를 한 번에 무창 렌더링합니다.
+    2) 1080x1920 9:16 '실전 x=? 3초 챌린지 Q-#Shorts' (강의 동일 말속도 +8%, atempo 배속 없음)
+    두 가지를 한 번에 무창 렌더링합니다 (`short_only=True`면 숏폼만 단독 재렌더링).
     """
     import min7014_video_maker as vmaker
 
@@ -729,7 +729,8 @@ def render_exam_hybrid_bundle(bp: dict, lang_code: str = "ko") -> dict:
     long_thumb = EXAM_HYBRID_DIR / f"{slug}_exam_{lang_code}_thumb.png"
     short_mp4 = EXAM_HYBRID_DIR / f"{slug}_exam_short_{lang_code}.mp4"
 
-    render_exam_hybrid_thumbnail(bp, doc, lang_code, long_thumb)
+    if not short_only or not long_thumb.exists():
+        render_exam_hybrid_thumbnail(bp, doc, lang_code, long_thumb)
 
     pages = sdoc.get("pages") or []
     n_pages = len(pages)
@@ -742,99 +743,105 @@ def render_exam_hybrid_bundle(bp: dict, lang_code: str = "ko") -> dict:
     tmp_dir = Path(tempfile.mkdtemp(prefix=f"exam_hyb_{slug}_{lang_code}_"))
     try:
         # ---------------- A. 1080p 16:9 Exam-Hybrid 본편 ----------------
-        long_segs = []
-        # Act 1: 실전 시험 문제 카드 (1920x1080)
-        act1_img = Image.new("RGB", (1920, 1080), (8, 13, 28))
-        d1 = ImageDraw.Draw(act1_img)
-        d1.rounded_rectangle((56, 44, 1864, 156), radius=22, fill=(30, 64, 175), outline=(250, 204, 21), width=4)
-        d1.text((88, 74), _clean_canvas_text(bp["exam_badge_en"] if is_en else bp["exam_badge_ko"]), fill=(255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 42, bold=True))
-        d1.text((1380, 78), "◆ VISUAL INQUIRY" if is_en else "◆ 시각 직관 탐구", fill=(254, 240, 138), font=vmaker.get_font_for_lang(lang_code, 36, bold=True))
+        existing_eh_pkg = ((sdoc.get("exam_hybrid_packages") or {}).get(lang_code) or {})
+        long_dur = float(existing_eh_pkg.get("long_duration_sec") or 0.0)
+        if short_only:
+            if long_dur <= 0.0 and long_mp4.exists():
+                long_dur = vmaker.get_media_duration_seconds(long_mp4, ffprobe_exe)
+        else:
+            long_segs = []
+            # Act 1: 실전 시험 문제 카드 (1920x1080)
+            act1_img = Image.new("RGB", (1920, 1080), (8, 13, 28))
+            d1 = ImageDraw.Draw(act1_img)
+            d1.rounded_rectangle((56, 44, 1864, 156), radius=22, fill=(30, 64, 175), outline=(250, 204, 21), width=4)
+            d1.text((88, 74), _clean_canvas_text(bp["exam_badge_en"] if is_en else bp["exam_badge_ko"]), fill=(255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 42, bold=True))
+            d1.text((1380, 78), "◆ VISUAL INQUIRY" if is_en else "◆ 시각 직관 탐구", fill=(254, 240, 138), font=vmaker.get_font_for_lang(lang_code, 36, bold=True))
 
-        _draw_exam_problem_diagram(d1, (68, 196, 940, 880), bp["diagram_kind"], solved=False, canvas_img=act1_img, pdf_doc=doc, lang_code=lang_code)
-        d1.rounded_rectangle((980, 196, 1852, 880), radius=24, fill=(15, 23, 42), outline=(56, 189, 248), width=3)
-        p_lbl = _clean_canvas_text(bp["problem_label_en"] if is_en else bp["problem_label_ko"])
-        y_txt = 248
-        for line in textwrap.wrap(p_lbl, width=28 if is_en else 18)[:4]:
-            d1.text((1024, y_txt), line, fill=(255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 42, bold=True))
-            y_txt += 64
-        d1.rounded_rectangle((1024, 560, 1808, 700), radius=18, fill=(30, 41, 59), outline=(250, 204, 21), width=3)
-        cap_long = _clean_canvas_text(bp["figure_caption_en"] if is_en else bp["figure_caption_ko"])
-        f_cap_long = vmaker.get_font_for_lang(lang_code, 36, bold=True)
-        for cap_sz in (36, 32, 29, 26, 23):
-            f_cap_cand = vmaker.get_font_for_lang(lang_code, cap_sz, bold=True)
-            cb = d1.textbbox((0, 0), cap_long, font=f_cap_cand)
-            if cb[2] - cb[0] <= 736:
-                f_cap_long = f_cap_cand
-                break
-        _draw_centered_text(d1, ((1024 + 1808) * 0.5, (560 + 700) * 0.5), cap_long, fill=(250, 204, 21), font=f_cap_long)
-        d1.text((1024, 760), "★ Hint: Don't write equations—spot ONE line!" if is_en else "★ 힌트: 방정식을 세우지 말고 보조선 1줄을 찾으세요!", fill=(125, 211, 252), font=vmaker.get_font_for_lang(lang_code, 30, bold=True))
+            _draw_exam_problem_diagram(d1, (68, 196, 940, 880), bp["diagram_kind"], solved=False, canvas_img=act1_img, pdf_doc=doc, lang_code=lang_code)
+            d1.rounded_rectangle((980, 196, 1852, 880), radius=24, fill=(15, 23, 42), outline=(56, 189, 248), width=3)
+            p_lbl = _clean_canvas_text(bp["problem_label_en"] if is_en else bp["problem_label_ko"])
+            y_txt = 248
+            for line in textwrap.wrap(p_lbl, width=28 if is_en else 18)[:4]:
+                d1.text((1024, y_txt), line, fill=(255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 42, bold=True))
+                y_txt += 64
+            d1.rounded_rectangle((1024, 560, 1808, 700), radius=18, fill=(30, 41, 59), outline=(250, 204, 21), width=3)
+            cap_long = _clean_canvas_text(bp["figure_caption_en"] if is_en else bp["figure_caption_ko"])
+            f_cap_long = vmaker.get_font_for_lang(lang_code, 36, bold=True)
+            for cap_sz in (36, 32, 29, 26, 23):
+                f_cap_cand = vmaker.get_font_for_lang(lang_code, cap_sz, bold=True)
+                cb = d1.textbbox((0, 0), cap_long, font=f_cap_cand)
+                if cb[2] - cb[0] <= 736:
+                    f_cap_long = f_cap_cand
+                    break
+            _draw_centered_text(d1, ((1024 + 1808) * 0.5, (560 + 700) * 0.5), cap_long, fill=(250, 204, 21), font=f_cap_long)
+            d1.text((1024, 760), "★ Hint: Don't write equations—spot ONE line!" if is_en else "★ 힌트: 방정식을 세우지 말고 보조선 1줄을 찾으세요!", fill=(125, 211, 252), font=vmaker.get_font_for_lang(lang_code, 30, bold=True))
 
-        act1_mp3 = tmp_dir / "long_act1.mp3"
-        act1_seg = tmp_dir / "long_act1.mp4"
-        vmaker.synthesize_tts_mp3_sync(bp["act1_en"] if is_en else bp["act1_ko"], voice_name, act1_mp3, rate="+8%")
-        _encode_single_card_segment(act1_img, act1_mp3, act1_seg, ffmpeg_exe, ffprobe_exe)
-        long_segs.append(act1_seg)
+            act1_mp3 = tmp_dir / "long_act1.mp3"
+            act1_seg = tmp_dir / "long_act1.mp4"
+            vmaker.synthesize_tts_mp3_sync(bp["act1_en"] if is_en else bp["act1_ko"], voice_name, act1_mp3, rate="+8%")
+            _encode_single_card_segment(act1_img, act1_mp3, act1_seg, ffmpeg_exe, ffprobe_exe)
+            long_segs.append(act1_seg)
 
-        # Act 2: 원본 min7014.github.io PDF 핵심 슬라이드 증명 (Rule 28 100% 준수: 무크롭 원본 비율 유지)
-        for idx_s, p_idx in enumerate(mid_indices, 1):
-            p_info = pages[p_idx]
-            doc_p = min(len(doc) - 1, max(0, int(p_info.get("page", p_idx + 1)) - 1))
-            pix = doc[doc_p].get_pixmap(dpi=240)
-            s_raw = vmaker._mask_pdf_bottom_author_bar(Image.frombytes("RGB", [pix.width, pix.height], pix.samples))
-            frame = Image.new("RGB", (1920, 1080), (10, 16, 34))
-            df = ImageDraw.Draw(frame)
-            df.rounded_rectangle((48, 26, 1872, 108), radius=16, fill=(15, 23, 42), outline=(56, 189, 248), width=2)
-            hdr = f"■ Visual Proof Step {idx_s}/{len(mid_indices)} (min7014.github.io)" if is_en else f"■ 핵심 시각 증명 STEP {idx_s}/{len(mid_indices)} (원리 해체)"
-            df.text((76, 46), hdr, fill=(125, 211, 252), font=vmaker.get_font_for_lang(lang_code, 32, bold=True))
+            # Act 2: 원본 min7014.github.io PDF 핵심 슬라이드 증명 (Rule 28 100% 준수: 무크롭 원본 비율 유지)
+            for idx_s, p_idx in enumerate(mid_indices, 1):
+                p_info = pages[p_idx]
+                doc_p = min(len(doc) - 1, max(0, int(p_info.get("page", p_idx + 1)) - 1))
+                pix = doc[doc_p].get_pixmap(dpi=240)
+                s_raw = vmaker._mask_pdf_bottom_author_bar(Image.frombytes("RGB", [pix.width, pix.height], pix.samples))
+                frame = Image.new("RGB", (1920, 1080), (10, 16, 34))
+                df = ImageDraw.Draw(frame)
+                df.rounded_rectangle((48, 26, 1872, 108), radius=16, fill=(15, 23, 42), outline=(56, 189, 248), width=2)
+                hdr = f"■ Visual Proof Step {idx_s}/{len(mid_indices)} (min7014.github.io)" if is_en else f"■ 핵심 시각 증명 STEP {idx_s}/{len(mid_indices)} (원리 해체)"
+                df.text((76, 46), hdr, fill=(125, 211, 252), font=vmaker.get_font_for_lang(lang_code, 32, bold=True))
 
-            sc = min(1760 / s_raw.width, 880 / s_raw.height)
-            nw, nh = int(s_raw.width * sc), int(s_raw.height * sc)
-            ox, oy = (1920 - nw) // 2, 128 + (920 - nh) // 2
-            df.rounded_rectangle((ox - 8, oy - 8, ox + nw + 8, oy + nh + 8), radius=16, fill=(255, 255, 255), outline=(56, 189, 248), width=3)
-            frame.paste(s_raw.resize((nw, nh), Image.Resampling.LANCZOS), (ox, oy))
+                sc = min(1760 / s_raw.width, 880 / s_raw.height)
+                nw, nh = int(s_raw.width * sc), int(s_raw.height * sc)
+                ox, oy = (1920 - nw) // 2, 128 + (920 - nh) // 2
+                df.rounded_rectangle((ox - 8, oy - 8, ox + nw + 8, oy + nh + 8), radius=16, fill=(255, 255, 255), outline=(56, 189, 248), width=3)
+                frame.paste(s_raw.resize((nw, nh), Image.Resampling.LANCZOS), (ox, oy))
 
-            raw_n = (p_info.get("narrations") or {}).get(lang_code) or p_info.get("explanation_text") or ""
-            raw_n = re.sub(r"안녕하세요[^.?!]*[.?!]\s*", "", raw_n).strip()
-            if is_en and re.search(r"[가-힣]", raw_n):
-                raw_n = ""
-            if not raw_n:
-                raw_n = f"Step {idx_s}: Watch how the auxiliary geometry locks the equal quantities together." if is_en else "보조선에 의해 두 도형 요소의 크기가 자연스럽게 연결됩니다."
-            s_mp3 = tmp_dir / f"long_step_{idx_s:02d}.mp3"
-            s_mp4 = tmp_dir / f"long_step_{idx_s:02d}.mp4"
-            vmaker.synthesize_tts_mp3_sync(raw_n, voice_name, s_mp3, rate="+8%")
-            _encode_single_card_segment(frame, s_mp3, s_mp4, ffmpeg_exe, ffprobe_exe)
-            long_segs.append(s_mp4)
+                raw_n = (p_info.get("narrations") or {}).get(lang_code) or p_info.get("explanation_text") or ""
+                raw_n = re.sub(r"안녕하세요[^.?!]*[.?!]\s*", "", raw_n).strip()
+                if is_en and re.search(r"[가-힣]", raw_n):
+                    raw_n = ""
+                if not raw_n:
+                    raw_n = f"Step {idx_s}: Watch how the auxiliary geometry locks the equal quantities together." if is_en else "보조선에 의해 두 도형 요소의 크기가 자연스럽게 연결됩니다."
+                s_mp3 = tmp_dir / f"long_step_{idx_s:02d}.mp3"
+                s_mp4 = tmp_dir / f"long_step_{idx_s:02d}.mp4"
+                vmaker.synthesize_tts_mp3_sync(raw_n, voice_name, s_mp3, rate="+8%")
+                _encode_single_card_segment(frame, s_mp3, s_mp4, ffmpeg_exe, ffprobe_exe)
+                long_segs.append(s_mp4)
 
-        # Act 3: 실전 문제 5초 암산 완결 + 구독 전환 카드
-        act3_img = Image.new("RGB", (1920, 1080), (8, 18, 32))
-        d3 = ImageDraw.Draw(act3_img)
-        d3.rounded_rectangle((56, 44, 1864, 156), radius=22, fill=(5, 150, 105), outline=(250, 204, 21), width=4)
-        d3.text((88, 74), "◆ PROOF IN ONE LINE · GEOMETRIC INSIGHT" if is_en else "◆ 보조선 한 줄로 완성된 기하학적 통찰!", fill=(255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 42, bold=True))
-        _draw_exam_problem_diagram(d3, (68, 196, 940, 880), bp["diagram_kind"], solved=True, canvas_img=act3_img, pdf_doc=doc, lang_code=lang_code)
-        d3.rounded_rectangle((980, 196, 1852, 880), radius=24, fill=(15, 23, 42), outline=(52, 211, 153), width=4)
-        ans_lbl = _clean_canvas_text(bp["answer_label_en"] if is_en else bp["answer_label_ko"])
-        ya = 256
-        for line in textwrap.wrap(ans_lbl, width=28 if is_en else 18)[:4]:
-            d3.text((1024, ya), line, fill=(254, 240, 138), font=vmaker.get_font_for_lang(lang_code, 42, bold=True))
-            ya += 64
-        d3.rounded_rectangle((1024, 590, 1808, 820), radius=20, fill=(2, 132, 199), outline=(255, 255, 255), width=3)
-        sub_h1 = "▶ Subscribe to @min7014_ai Right Now!" if is_en else "▶ 지금 바로 @min7014_ai [구독] 누르기!"
-        sub_h2 = "See the deep visual logic behind geometry!" if is_en else "도형과 해석의 본질을 시각적 증명으로 만나보세요!"
-        d3.text((1056, 636), sub_h1, fill=(255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 36, bold=True))
-        d3.text((1056, 712), sub_h2, fill=(254, 240, 138), font=vmaker.get_font_for_lang(lang_code, 28, bold=True))
+            # Act 3: 실전 문제 5초 암산 완결 + 구독 전환 카드
+            act3_img = Image.new("RGB", (1920, 1080), (8, 18, 32))
+            d3 = ImageDraw.Draw(act3_img)
+            d3.rounded_rectangle((56, 44, 1864, 156), radius=22, fill=(5, 150, 105), outline=(250, 204, 21), width=4)
+            d3.text((88, 74), "◆ PROOF IN ONE LINE · GEOMETRIC INSIGHT" if is_en else "◆ 보조선 한 줄로 완성된 기하학적 통찰!", fill=(255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 42, bold=True))
+            _draw_exam_problem_diagram(d3, (68, 196, 940, 880), bp["diagram_kind"], solved=True, canvas_img=act3_img, pdf_doc=doc, lang_code=lang_code)
+            d3.rounded_rectangle((980, 196, 1852, 880), radius=24, fill=(15, 23, 42), outline=(52, 211, 153), width=4)
+            ans_lbl = _clean_canvas_text(bp["answer_label_en"] if is_en else bp["answer_label_ko"])
+            ya = 256
+            for line in textwrap.wrap(ans_lbl, width=28 if is_en else 18)[:4]:
+                d3.text((1024, ya), line, fill=(254, 240, 138), font=vmaker.get_font_for_lang(lang_code, 42, bold=True))
+                ya += 64
+            d3.rounded_rectangle((1024, 590, 1808, 820), radius=20, fill=(2, 132, 199), outline=(255, 255, 255), width=3)
+            sub_h1 = "▶ Subscribe to @min7014_ai Right Now!" if is_en else "▶ 지금 바로 @min7014_ai [구독] 누르기!"
+            sub_h2 = "See the deep visual logic behind geometry!" if is_en else "도형과 해석의 본질을 시각적 증명으로 만나보세요!"
+            d3.text((1056, 636), sub_h1, fill=(255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 36, bold=True))
+            d3.text((1056, 712), sub_h2, fill=(254, 240, 138), font=vmaker.get_font_for_lang(lang_code, 28, bold=True))
 
-        act3_mp3 = tmp_dir / "long_act3.mp3"
-        act3_seg = tmp_dir / "long_act3.mp4"
-        vmaker.synthesize_tts_mp3_sync(bp["act3_en"] if is_en else bp["act3_ko"], voice_name, act3_mp3, rate="+8%")
-        _encode_single_card_segment(act3_img, act3_mp3, act3_seg, ffmpeg_exe, ffprobe_exe)
-        long_segs.append(act3_seg)
+            act3_mp3 = tmp_dir / "long_act3.mp3"
+            act3_seg = tmp_dir / "long_act3.mp4"
+            vmaker.synthesize_tts_mp3_sync(bp["act3_en"] if is_en else bp["act3_ko"], voice_name, act3_mp3, rate="+8%")
+            _encode_single_card_segment(act3_img, act3_mp3, act3_seg, ffmpeg_exe, ffprobe_exe)
+            long_segs.append(act3_seg)
 
-        concat_long = tmp_dir / "concat_long.txt"
-        concat_long.write_text("\n".join(f"file '{p.as_posix()}'" for p in long_segs), encoding="utf-8")
-        raw_long = tmp_dir / "raw_long.mp4"
-        subprocess.run([ffmpeg_exe, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_long), "-c", "copy", str(raw_long)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        _mix_ambient_bgm(raw_long, long_mp4, ffmpeg_exe)
-        long_dur = vmaker.get_media_duration_seconds(long_mp4, ffprobe_exe)
+            concat_long = tmp_dir / "concat_long.txt"
+            concat_long.write_text("\n".join(f"file '{p.as_posix()}'" for p in long_segs), encoding="utf-8")
+            raw_long = tmp_dir / "raw_long.mp4"
+            subprocess.run([ffmpeg_exe, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_long), "-c", "copy", str(raw_long)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            _mix_ambient_bgm(raw_long, long_mp4, ffmpeg_exe)
+            long_dur = vmaker.get_media_duration_seconds(long_mp4, ffprobe_exe)
 
         # ---------------- B. 1080x1920 9:16 Exam-Hybrid Q-#Shorts (32~42s 스와이프 방어 포맷) ----------------
         # Scene 1 (0~7초): 텍스트 과밀 ZERO! 초대형 실전 도형 + "x = ? 3초 안에 보이시나요?"
@@ -866,7 +873,7 @@ def render_exam_hybrid_bundle(bp: dict, lang_code: str = "ko") -> dict:
 
         sh1_mp3 = tmp_dir / "sh1.mp3"
         sh1_seg = tmp_dir / "sh1.mp4"
-        vmaker.synthesize_tts_mp3_sync(bp["act1_en"] if is_en else bp["act1_ko"], voice_name, sh1_mp3, rate="+18%")
+        vmaker.synthesize_tts_mp3_sync(bp["act1_en"] if is_en else bp["act1_ko"], voice_name, sh1_mp3, rate="+8%")
         _encode_single_card_segment(s1, sh1_mp3, sh1_seg, ffmpeg_exe, ffprobe_exe)
         sh_segs.append(sh1_seg)
 
@@ -913,7 +920,7 @@ def render_exam_hybrid_bundle(bp: dict, lang_code: str = "ko") -> dict:
 
             sh_m_mp3 = tmp_dir / f"sh_{si}.mp3"
             sh_m_seg = tmp_dir / f"sh_{si}.mp4"
-            vmaker.synthesize_tts_mp3_sync(short_clue, voice_name, sh_m_mp3, rate="+18%")
+            vmaker.synthesize_tts_mp3_sync(short_clue, voice_name, sh_m_mp3, rate="+8%")
             _encode_single_card_segment(sc_v, sh_m_mp3, sh_m_seg, ffmpeg_exe, ffprobe_exe)
             sh_segs.append(sh_m_seg)
 
@@ -932,7 +939,7 @@ def render_exam_hybrid_bundle(bp: dict, lang_code: str = "ko") -> dict:
 
         sh4_mp3 = tmp_dir / "sh4.mp3"
         sh4_seg = tmp_dir / "sh4.mp4"
-        vmaker.synthesize_tts_mp3_sync(bp["act3_en"] if is_en else bp["act3_ko"], voice_name, sh4_mp3, rate="+18%")
+        vmaker.synthesize_tts_mp3_sync(bp["act3_en"] if is_en else bp["act3_ko"], voice_name, sh4_mp3, rate="+8%")
         _encode_single_card_segment(s4, sh4_mp3, sh4_seg, ffmpeg_exe, ffprobe_exe)
         sh_segs.append(sh4_seg)
 
@@ -942,22 +949,6 @@ def render_exam_hybrid_bundle(bp: dict, lang_code: str = "ko") -> dict:
         subprocess.run([ffmpeg_exe, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_sh), "-c", "copy", str(raw_sh)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         _mix_ambient_bgm(raw_sh, short_mp4, ffmpeg_exe)
         short_dur = vmaker.get_media_duration_seconds(short_mp4, ffprobe_exe)
-        if short_dur >= 46.0:
-            spd = min(1.85, round(short_dur / 39.0, 3))
-            fast_sh = tmp_dir / "fast_sh.mp4"
-            subprocess.run(
-                [
-                    ffmpeg_exe, "-y", "-i", str(short_mp4),
-                    "-filter_complex", f"[0:v]setpts=PTS/{spd}[v];[0:a]atempo={spd}[a]",
-                    "-map", "[v]", "-map", "[a]",
-                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "19", "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-                    str(fast_sh),
-                ],
-                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            shutil.copy2(fast_sh, short_mp4)
-            short_dur = vmaker.get_media_duration_seconds(short_mp4, ffprobe_exe)
 
         # 스크립트 JSON에 메타데이터 기록
         sdoc.setdefault("exam_hybrid_packages", {})[lang_code] = {
@@ -966,6 +957,8 @@ def render_exam_hybrid_bundle(bp: dict, lang_code: str = "ko") -> dict:
             "long_duration_sec": round(long_dur, 2),
             "short_mp4": str(short_mp4.relative_to(ROOT_DIR)).replace("\\", "/"),
             "short_duration_sec": round(short_dur, 2),
+            "short_speech_rate": "+8%",
+            "short_atempo_speedup": False,
             "title": bp["title_en"] if is_en else bp["title_ko"],
             "short_title": bp["short_title_en"] if is_en else bp["short_title_ko"],
             "comment_quiz": bp["comment_quiz_en"] if is_en else bp["comment_quiz_ko"],

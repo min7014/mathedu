@@ -587,7 +587,7 @@ def _fmt_mmss(sec: float) -> str:
     return f"{s // 60:02d}:{s % 60:02d}"
 
 
-def render_issue_insight_bundle(bp: dict, lang_code: str = "ko") -> dict:
+def render_issue_insight_bundle(bp: dict, lang_code: str = "ko", short_only: bool = False) -> dict:
     """
     단일 수학 이슈 × 오리지널 자료 블루프린트에 대해 [능동적 수학 사고 4단계 엔진(active_thinking_engine)]을 결합하여 렌더링:
     1) 1080p 16:9 본편:
@@ -632,7 +632,8 @@ def render_issue_insight_bundle(bp: dict, lang_code: str = "ko") -> dict:
     long_thumb = ISSUE_INSIGHT_DIR / f"{slug}_issue_{lang_code}_thumb.png"
     short_mp4 = ISSUE_INSIGHT_DIR / f"{slug}_issue_short_{lang_code}.mp4"
 
-    render_issue_insight_thumbnail(bp, doc, lang_code, long_thumb)
+    if not short_only or not long_thumb.exists():
+        render_issue_insight_thumbnail(bp, doc, lang_code, long_thumb)
 
     pages = sdoc.get("pages") or []
     all_indices = list(range(len(pages)))
@@ -645,226 +646,233 @@ def render_issue_insight_bundle(bp: dict, lang_code: str = "ko") -> dict:
     tmp_dir = Path(tempfile.mkdtemp(prefix=f"issue_ins_{slug}_{lang_code}_", dir=str(ROOT_DIR / ".temp") if (ROOT_DIR / ".temp").exists() else None))
     try:
         # ==================== A. 1080p 16:9 능동적 수학 사고 통찰 본편 ====================
-        long_segs: list[Path] = []
-        cursor_t = 0.0
-        chapter_lines: list[str] = [
-            f"00:00 | {'Math Issue & Active Prediction (A vs B)' if is_en else '오늘의 수학 화두 & A vs B 직관 예측 선택'}"
-        ]
+        existing_ii_pkg = ((sdoc.get("issue_insight_packages") or {}).get(lang_code) or {})
+        long_dur = float(existing_ii_pkg.get("long_duration_sec") or 0.0)
+        chapter_lines = [c for c in str(existing_ii_pkg.get("chapters_text") or "").splitlines() if c.strip()]
+        if short_only:
+            if long_dur <= 0.0 and long_mp4.exists():
+                long_dur = vmaker.get_media_duration_seconds(long_mp4, ffprobe_exe)
+        else:
+            long_segs: list[Path] = []
+            cursor_t = 0.0
+            chapter_lines: list[str] = [
+                f"00:00 | {'Math Issue & Active Prediction (A vs B)' if is_en else '오늘의 수학 화두 & A vs B 직관 예측 선택'}"
+            ]
 
-        # [Act 1] 오늘의 수학·교육 이슈 제기 & [능동적 예측 선택 A vs B] + 3초 예측 타이머
-        act1_img = Image.new("RGB", (1920, 1080), (9, 14, 28))
-        d1 = ImageDraw.Draw(act1_img)
-        d1.rounded_rectangle((48, 36, 1872, 138), radius=20, fill=(30, 58, 138), outline=(250, 204, 21), width=3)
-        d1.text(
-            (80, 66),
-            _clean_canvas_text(bp["issue_category_en"] if is_en else bp["issue_category_ko"], lang_code),
-            fill=(254, 240, 138),
-            font=vmaker.get_font_for_lang(lang_code, 35, bold=True),
-        )
-        _paste_clean_pdf_preview(act1_img, doc, (56, 174, 900, 920), pre_crux_preview_idx)
-
-        d1.rounded_rectangle((936, 174, 1864, 920), radius=24, fill=(15, 23, 42), outline=(56, 189, 248), width=3)
-        hl_txt = bp["issue_headline_en"] if is_en else bp["issue_headline_ko"]
-        _draw_fitted_multiline(
-            d1, hl_txt, lang_code, x=974, y_top=202, max_height=188,
-            base_size=34, fill=(255, 255, 255), base_width_ko=23, base_width_en=35,
-        )
-
-        # 예측 선택지 A (흔히 빠지는 통념 · 슬레이트 네이비 Rule 37)
-        d1.rounded_rectangle((972, 408, 1828, 578), radius=16, fill=(30, 41, 59), outline=(148, 163, 184), width=2)
-        opt_a = act_bp["option_a_en"] if is_en else act_bp["option_a_ko"]
-        _draw_fitted_multiline(
-            d1, opt_a, lang_code, x=998, y_top=428, max_height=136,
-            base_size=27, fill=(226, 232, 240), base_width_ko=26, base_width_en=41,
-        )
-
-        # 예측 선택지 B (구조적 불변량/시각 통찰 · 에메랄드 틸 & 골드)
-        d1.rounded_rectangle((972, 598, 1828, 804), radius=18, fill=(6, 78, 59), outline=(250, 204, 21), width=3)
-        opt_b = act_bp["option_b_en"] if is_en else act_bp["option_b_ko"]
-        _draw_fitted_multiline(
-            d1, opt_b, lang_code, x=998, y_top=618, max_height=168,
-            base_size=28, fill=(254, 240, 138), base_width_ko=25, base_width_en=39,
-        )
-
-        d1.rounded_rectangle((972, 822, 1828, 898), radius=14, fill=(2, 132, 199), outline=(254, 240, 138), width=2)
-        commit_lbl = (
-            "[STEP 1 · COMMIT FIRST] Pick A or B in 3 seconds before the proof starts!"
-            if is_en
-            else "[능동적 사고 1단계] 증명을 보기 전 A와 B 중 내 예측을 3초 먼저 선택하세요!"
-        )
-        d1.text((996, 845), commit_lbl, fill=(255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 23, bold=True))
-
-        d1.rounded_rectangle((48, 952, 1872, 1044), radius=14, fill=(15, 23, 42), outline=(56, 189, 248), width=2)
-        foot1 = (
-            "[ARCHIVE] Original Proofs: https://min7014.github.io/  |  Active Thinking Lab: min7014.github.io/mathedu/video_board.html"
-            if is_en
-            else "[원문] 수학자료실: https://min7014.github.io/  |  능동적 사고 실습실: min7014.github.io/mathedu/video_board.html"
-        )
-        d1.text((80, 982), foot1, fill=(125, 211, 252), font=vmaker.get_font_for_lang(lang_code, 25, bold=True))
-
-        act1_tts = (
-            f"{bp['act1_en']} {act_bp['prediction_tts_en']}"
-            if is_en
-            else f"{bp['act1_ko']} {act_bp['prediction_tts_ko']}"
-        )
-        act1_mp3 = tmp_dir / "long_act1.mp3"
-        act1_partA = tmp_dir / "long_act1_a.mp4"
-        vmaker.synthesize_tts_mp3_sync(act1_tts, voice_name, act1_mp3, rate="+5%")
-        dur_a1 = _encode_card_segment(act1_img, act1_mp3, act1_partA, ffmpeg_exe, ffprobe_exe)
-
-        # Act 1 직후 3.0초 실제 예측 선택 사색 구간 추가
-        pred_pulse = ate.ensure_thinking_pulse_wav(3.0)
-        act1_png = tmp_dir / "act1_hold.png"
-        act1_img.save(act1_png)
-        act1_partB = tmp_dir / "long_act1_b.mp4"
-        subprocess.run(
-            [
-                ffmpeg_exe, "-y", "-loop", "1", "-t", "3.000", "-i", str(act1_png),
-                "-i", str(pred_pulse),
-                "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage", "-crf", "20",
-                "-pix_fmt", "yuv420p", "-r", "24",
-                "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2", "-shortest", str(act1_partB),
-            ],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        long_segs.extend([act1_partA, act1_partB])
-        cursor_t += dur_a1 + 3.0
-        chapter_lines.append(
-            f"{_fmt_mmss(cursor_t)} | {'Step-by-Step Original Visual Proof' if is_en else '오리지널 원문 PDF 1페이지부터 직강 시작'}"
-        )
-
-        # [Act 2] 오리지널 PDF 1페이지 → 마지막 페이지 100% 무생략 직강 + 능동적 사고 정지 체크포인트 2곳
-        for idx_s, p_idx in enumerate(all_indices, 1):
-            p_info = pages[p_idx]
-            doc_p = min(len(doc) - 1, max(0, int(p_info.get("page", p_idx + 1)) - 1))
-
-            # ★ [능동적 사고 체크포인트 2]: 결정적 제1보조선 등장 '직전 백지 도형'에서 4초 발상 정지!
-            if p_idx == crux_idx and len(all_indices) >= 3:
-                pre_doc_p = max(0, doc_p - 1)
-                pre_info = pages[max(0, p_idx - 1)]
-                clean_pre_frame = vmaker.render_slide_frame_1080p(
-                    doc[pre_doc_p], pre_info, sdoc, lang_code, show_spotlight=False, stage=1
-                )
-                chapter_lines.append(
-                    f"{_fmt_mmss(cursor_t)} | {'[PAUSE 1] Sketch Your Auxiliary Idea First (4s)' if is_en else '[능동적 사고 1] 보조선 등장 전 먼저 상상하기 (4초)'}"
-                )
-                crux_seg, crux_dur = ate.encode_active_pause_segment_1080p(
-                    base_slide_frame=clean_pre_frame,
-                    lang_code=lang_code,
-                    voice_name=voice_name,
-                    prompt_text=act_bp["crux_prompt_en"] if is_en else act_bp["crux_prompt_ko"],
-                    badge_label="[ACTIVE THINKING 1/2] INVENT THE CLUE FIRST" if is_en else "[능동적 사고 1/2] 보조선을 먼저 상상해 보세요!",
-                    pause_seconds=4,
-                    tmp_dir=tmp_dir,
-                    seg_prefix="crux_pause",
-                    ffmpeg_exe=ffmpeg_exe,
-                    ffprobe_exe=ffprobe_exe,
-                )
-                long_segs.append(crux_seg)
-                cursor_t += crux_dur
-
-            # ★ [능동적 사고 체크포인트 3]: 최종 결론 직전 '왜 성립할까?' 3초 스스로 근거 말하기!
-            elif p_idx == justify_idx and len(all_indices) >= 5 and justify_idx > crux_idx:
-                pre_j_doc = max(0, doc_p - 1)
-                pre_j_info = pages[max(0, p_idx - 1)]
-                clean_j_frame = vmaker.render_slide_frame_1080p(
-                    doc[pre_j_doc], pre_j_info, sdoc, lang_code, show_spotlight=False, stage=1
-                )
-                chapter_lines.append(
-                    f"{_fmt_mmss(cursor_t)} | {'[PAUSE 2] Justify Why It Must Hold (3s)' if is_en else '[능동적 사고 2] 왜 성립하는지 스스로 말하기 (3초)'}"
-                )
-                just_seg, just_dur = ate.encode_active_pause_segment_1080p(
-                    base_slide_frame=clean_j_frame,
-                    lang_code=lang_code,
-                    voice_name=voice_name,
-                    prompt_text=act_bp["justify_prompt_en"] if is_en else act_bp["justify_prompt_ko"],
-                    badge_label="[ACTIVE THINKING 2/2] SELF-EXPLAIN WHY" if is_en else "[능동적 사고 2/2] 성립 근거를 스스로 말해 보세요!",
-                    pause_seconds=3,
-                    tmp_dir=tmp_dir,
-                    seg_prefix="justify_pause",
-                    ffmpeg_exe=ffmpeg_exe,
-                    ffprobe_exe=ffprobe_exe,
-                )
-                long_segs.append(just_seg)
-                cursor_t += just_dur
-
-            stage_num = 3 if idx_s == len(all_indices) else (1 if idx_s == 1 else 2)
-            slide_frame = vmaker.render_slide_frame_1080p(
-                doc[doc_p], p_info, sdoc, lang_code, show_spotlight=(idx_s > 1), stage=stage_num
+            # [Act 1] 오늘의 수학·교육 이슈 제기 & [능동적 예측 선택 A vs B] + 3초 예측 타이머
+            act1_img = Image.new("RGB", (1920, 1080), (9, 14, 28))
+            d1 = ImageDraw.Draw(act1_img)
+            d1.rounded_rectangle((48, 36, 1872, 138), radius=20, fill=(30, 58, 138), outline=(250, 204, 21), width=3)
+            d1.text(
+                (80, 66),
+                _clean_canvas_text(bp["issue_category_en"] if is_en else bp["issue_category_ko"], lang_code),
+                fill=(254, 240, 138),
+                font=vmaker.get_font_for_lang(lang_code, 35, bold=True),
             )
-            raw_n = (p_info.get("narrations") or {}).get(lang_code) or p_info.get("explanation_text") or ""
-            raw_n = re.sub(r"안녕하세요[^.?!]*[.?!]\s*", "", raw_n).strip()
-            if not raw_n:
-                raw_n = (
-                    "Observe how each step connects hypothesis to conclusion."
-                    if is_en
-                    else "각 단계가 가정에서 결론으로 필연적으로 이어지는 과정을 살펴보세요."
+            _paste_clean_pdf_preview(act1_img, doc, (56, 174, 900, 920), pre_crux_preview_idx)
+
+            d1.rounded_rectangle((936, 174, 1864, 920), radius=24, fill=(15, 23, 42), outline=(56, 189, 248), width=3)
+            hl_txt = bp["issue_headline_en"] if is_en else bp["issue_headline_ko"]
+            _draw_fitted_multiline(
+                d1, hl_txt, lang_code, x=974, y_top=202, max_height=188,
+                base_size=34, fill=(255, 255, 255), base_width_ko=23, base_width_en=35,
+            )
+
+            # 예측 선택지 A (흔히 빠지는 통념 · 슬레이트 네이비 Rule 37)
+            d1.rounded_rectangle((972, 408, 1828, 578), radius=16, fill=(30, 41, 59), outline=(148, 163, 184), width=2)
+            opt_a = act_bp["option_a_en"] if is_en else act_bp["option_a_ko"]
+            _draw_fitted_multiline(
+                d1, opt_a, lang_code, x=998, y_top=428, max_height=136,
+                base_size=27, fill=(226, 232, 240), base_width_ko=26, base_width_en=41,
+            )
+
+            # 예측 선택지 B (구조적 불변량/시각 통찰 · 에메랄드 틸 & 골드)
+            d1.rounded_rectangle((972, 598, 1828, 804), radius=18, fill=(6, 78, 59), outline=(250, 204, 21), width=3)
+            opt_b = act_bp["option_b_en"] if is_en else act_bp["option_b_ko"]
+            _draw_fitted_multiline(
+                d1, opt_b, lang_code, x=998, y_top=618, max_height=168,
+                base_size=28, fill=(254, 240, 138), base_width_ko=25, base_width_en=39,
+            )
+
+            d1.rounded_rectangle((972, 822, 1828, 898), radius=14, fill=(2, 132, 199), outline=(254, 240, 138), width=2)
+            commit_lbl = (
+                "[STEP 1 · COMMIT FIRST] Pick A or B in 3 seconds before the proof starts!"
+                if is_en
+                else "[능동적 사고 1단계] 증명을 보기 전 A와 B 중 내 예측을 3초 먼저 선택하세요!"
+            )
+            d1.text((996, 845), commit_lbl, fill=(255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 23, bold=True))
+
+            d1.rounded_rectangle((48, 952, 1872, 1044), radius=14, fill=(15, 23, 42), outline=(56, 189, 248), width=2)
+            foot1 = (
+                "[ARCHIVE] Original Proofs: https://min7014.github.io/  |  Active Thinking Lab: min7014.github.io/mathedu/video_board.html"
+                if is_en
+                else "[원문] 수학자료실: https://min7014.github.io/  |  능동적 사고 실습실: min7014.github.io/mathedu/video_board.html"
+            )
+            d1.text((80, 982), foot1, fill=(125, 211, 252), font=vmaker.get_font_for_lang(lang_code, 25, bold=True))
+
+            act1_tts = (
+                f"{bp['act1_en']} {act_bp['prediction_tts_en']}"
+                if is_en
+                else f"{bp['act1_ko']} {act_bp['prediction_tts_ko']}"
+            )
+            act1_mp3 = tmp_dir / "long_act1.mp3"
+            act1_partA = tmp_dir / "long_act1_a.mp4"
+            vmaker.synthesize_tts_mp3_sync(act1_tts, voice_name, act1_mp3, rate="+5%")
+            dur_a1 = _encode_card_segment(act1_img, act1_mp3, act1_partA, ffmpeg_exe, ffprobe_exe)
+
+            # Act 1 직후 3.0초 실제 예측 선택 사색 구간 추가
+            pred_pulse = ate.ensure_thinking_pulse_wav(3.0)
+            act1_png = tmp_dir / "act1_hold.png"
+            act1_img.save(act1_png)
+            act1_partB = tmp_dir / "long_act1_b.mp4"
+            subprocess.run(
+                [
+                    ffmpeg_exe, "-y", "-loop", "1", "-t", "3.000", "-i", str(act1_png),
+                    "-i", str(pred_pulse),
+                    "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage", "-crf", "20",
+                    "-pix_fmt", "yuv420p", "-r", "24",
+                    "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2", "-shortest", str(act1_partB),
+                ],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            long_segs.extend([act1_partA, act1_partB])
+            cursor_t += dur_a1 + 3.0
+            chapter_lines.append(
+                f"{_fmt_mmss(cursor_t)} | {'Step-by-Step Original Visual Proof' if is_en else '오리지널 원문 PDF 1페이지부터 직강 시작'}"
+            )
+
+            # [Act 2] 오리지널 PDF 1페이지 → 마지막 페이지 100% 무생략 직강 + 능동적 사고 정지 체크포인트 2곳
+            for idx_s, p_idx in enumerate(all_indices, 1):
+                p_info = pages[p_idx]
+                doc_p = min(len(doc) - 1, max(0, int(p_info.get("page", p_idx + 1)) - 1))
+
+                # ★ [능동적 사고 체크포인트 2]: 결정적 제1보조선 등장 '직전 백지 도형'에서 4초 발상 정지!
+                if p_idx == crux_idx and len(all_indices) >= 3:
+                    pre_doc_p = max(0, doc_p - 1)
+                    pre_info = pages[max(0, p_idx - 1)]
+                    clean_pre_frame = vmaker.render_slide_frame_1080p(
+                        doc[pre_doc_p], pre_info, sdoc, lang_code, show_spotlight=False, stage=1
+                    )
+                    chapter_lines.append(
+                        f"{_fmt_mmss(cursor_t)} | {'[PAUSE 1] Sketch Your Auxiliary Idea First (4s)' if is_en else '[능동적 사고 1] 보조선 등장 전 먼저 상상하기 (4초)'}"
+                    )
+                    crux_seg, crux_dur = ate.encode_active_pause_segment_1080p(
+                        base_slide_frame=clean_pre_frame,
+                        lang_code=lang_code,
+                        voice_name=voice_name,
+                        prompt_text=act_bp["crux_prompt_en"] if is_en else act_bp["crux_prompt_ko"],
+                        badge_label="[ACTIVE THINKING 1/2] INVENT THE CLUE FIRST" if is_en else "[능동적 사고 1/2] 보조선을 먼저 상상해 보세요!",
+                        pause_seconds=4,
+                        tmp_dir=tmp_dir,
+                        seg_prefix="crux_pause",
+                        ffmpeg_exe=ffmpeg_exe,
+                        ffprobe_exe=ffprobe_exe,
+                    )
+                    long_segs.append(crux_seg)
+                    cursor_t += crux_dur
+
+                # ★ [능동적 사고 체크포인트 3]: 최종 결론 직전 '왜 성립할까?' 3초 스스로 근거 말하기!
+                elif p_idx == justify_idx and len(all_indices) >= 5 and justify_idx > crux_idx:
+                    pre_j_doc = max(0, doc_p - 1)
+                    pre_j_info = pages[max(0, p_idx - 1)]
+                    clean_j_frame = vmaker.render_slide_frame_1080p(
+                        doc[pre_j_doc], pre_j_info, sdoc, lang_code, show_spotlight=False, stage=1
+                    )
+                    chapter_lines.append(
+                        f"{_fmt_mmss(cursor_t)} | {'[PAUSE 2] Justify Why It Must Hold (3s)' if is_en else '[능동적 사고 2] 왜 성립하는지 스스로 말하기 (3초)'}"
+                    )
+                    just_seg, just_dur = ate.encode_active_pause_segment_1080p(
+                        base_slide_frame=clean_j_frame,
+                        lang_code=lang_code,
+                        voice_name=voice_name,
+                        prompt_text=act_bp["justify_prompt_en"] if is_en else act_bp["justify_prompt_ko"],
+                        badge_label="[ACTIVE THINKING 2/2] SELF-EXPLAIN WHY" if is_en else "[능동적 사고 2/2] 성립 근거를 스스로 말해 보세요!",
+                        pause_seconds=3,
+                        tmp_dir=tmp_dir,
+                        seg_prefix="justify_pause",
+                        ffmpeg_exe=ffmpeg_exe,
+                        ffprobe_exe=ffprobe_exe,
+                    )
+                    long_segs.append(just_seg)
+                    cursor_t += just_dur
+
+                stage_num = 3 if idx_s == len(all_indices) else (1 if idx_s == 1 else 2)
+                slide_frame = vmaker.render_slide_frame_1080p(
+                    doc[doc_p], p_info, sdoc, lang_code, show_spotlight=(idx_s > 1), stage=stage_num
                 )
-            s_mp3 = tmp_dir / f"long_p_{idx_s:02d}.mp3"
-            s_mp4 = tmp_dir / f"long_p_{idx_s:02d}.mp4"
-            vmaker.synthesize_tts_mp3_sync(raw_n, voice_name, s_mp3, rate="+6%")
-            seg_d = _encode_card_segment(slide_frame, s_mp3, s_mp4, ffmpeg_exe, ffprobe_exe)
-            long_segs.append(s_mp4)
-            cursor_t += seg_d
+                raw_n = (p_info.get("narrations") or {}).get(lang_code) or p_info.get("explanation_text") or ""
+                raw_n = re.sub(r"안녕하세요[^.?!]*[.?!]\s*", "", raw_n).strip()
+                if not raw_n:
+                    raw_n = (
+                        "Observe how each step connects hypothesis to conclusion."
+                        if is_en
+                        else "각 단계가 가정에서 결론으로 필연적으로 이어지는 과정을 살펴보세요."
+                    )
+                s_mp3 = tmp_dir / f"long_p_{idx_s:02d}.mp3"
+                s_mp4 = tmp_dir / f"long_p_{idx_s:02d}.mp4"
+                vmaker.synthesize_tts_mp3_sync(raw_n, voice_name, s_mp3, rate="+6%")
+                seg_d = _encode_card_segment(slide_frame, s_mp3, s_mp4, ffmpeg_exe, ffprobe_exe)
+                long_segs.append(s_mp4)
+                cursor_t += seg_d
 
-        # [Act 3] 차별화된 수학교육 통찰 종합 & [능동적 사고 체크포인트 4: 라카토스 반례·What-If-Not 조건 변형 전이]
-        chapter_lines.append(
-            f"{_fmt_mmss(cursor_t)} | {'What-If-Not Counterexample & Hands-On Transfer' if is_en else '조건 변형(What-If-Not) & 반례 전이 사고 실험'}"
-        )
-        act3_img = Image.new("RGB", (1920, 1080), (8, 18, 34))
-        d3 = ImageDraw.Draw(act3_img)
-        d3.rounded_rectangle((48, 36, 1872, 138), radius=20, fill=(5, 150, 105), outline=(250, 204, 21), width=3)
-        d3.text(
-            (80, 66),
-            "[ACTIVE TRANSFER] BEYOND THE PROOF: WHAT IF CONDITIONS CHANGE?"
-            if is_en
-            else "[능동적 사고 확장] 증명 끝이 진짜 시작! 조건을 바꾸면 어떻게 될까?",
-            fill=(255, 255, 255),
-            font=vmaker.get_font_for_lang(lang_code, 35, bold=True),
-        )
-        _paste_clean_pdf_preview(act3_img, doc, (56, 174, 900, 920), climax_preview_idx)
+            # [Act 3] 차별화된 수학교육 통찰 종합 & [능동적 사고 체크포인트 4: 라카토스 반례·What-If-Not 조건 변형 전이]
+            chapter_lines.append(
+                f"{_fmt_mmss(cursor_t)} | {'What-If-Not Counterexample & Hands-On Transfer' if is_en else '조건 변형(What-If-Not) & 반례 전이 사고 실험'}"
+            )
+            act3_img = Image.new("RGB", (1920, 1080), (8, 18, 34))
+            d3 = ImageDraw.Draw(act3_img)
+            d3.rounded_rectangle((48, 36, 1872, 138), radius=20, fill=(5, 150, 105), outline=(250, 204, 21), width=3)
+            d3.text(
+                (80, 66),
+                "[ACTIVE TRANSFER] BEYOND THE PROOF: WHAT IF CONDITIONS CHANGE?"
+                if is_en
+                else "[능동적 사고 확장] 증명 끝이 진짜 시작! 조건을 바꾸면 어떻게 될까?",
+                fill=(255, 255, 255),
+                font=vmaker.get_font_for_lang(lang_code, 35, bold=True),
+            )
+            _paste_clean_pdf_preview(act3_img, doc, (56, 174, 900, 920), climax_preview_idx)
 
-        d3.rounded_rectangle((936, 174, 1864, 920), radius=24, fill=(15, 23, 42), outline=(52, 211, 153), width=3)
-        _draw_fitted_multiline(
-            d3, bp["new_insight_en"] if is_en else bp["new_insight_ko"], lang_code,
-            x=974, y_top=198, max_height=226, base_size=31, fill=(254, 240, 138),
-            base_width_ko=24, base_width_en=37,
-        )
+            d3.rounded_rectangle((936, 174, 1864, 920), radius=24, fill=(15, 23, 42), outline=(52, 211, 153), width=3)
+            _draw_fitted_multiline(
+                d3, bp["new_insight_en"] if is_en else bp["new_insight_ko"], lang_code,
+                x=974, y_top=198, max_height=226, base_size=31, fill=(254, 240, 138),
+                base_width_ko=24, base_width_en=37,
+            )
 
-        # 라카토스 반례 & What-If-Not 전이 실험 박스
-        d3.rounded_rectangle((972, 444, 1828, 708), radius=18, fill=(30, 58, 138), outline=(250, 204, 21), width=2)
-        wif_txt = act_bp["what_if_en"] if is_en else act_bp["what_if_ko"]
-        _draw_fitted_multiline(
-            d3, wif_txt, lang_code, x=998, y_top=466, max_height=220,
-            base_size=26, fill=(255, 255, 255), base_width_ko=26, base_width_en=41,
-        )
+            # 라카토스 반례 & What-If-Not 전이 실험 박스
+            d3.rounded_rectangle((972, 444, 1828, 708), radius=18, fill=(30, 58, 138), outline=(250, 204, 21), width=2)
+            wif_txt = act_bp["what_if_en"] if is_en else act_bp["what_if_ko"]
+            _draw_fitted_multiline(
+                d3, wif_txt, lang_code, x=998, y_top=466, max_height=220,
+                base_size=26, fill=(255, 255, 255), base_width_ko=26, base_width_en=41,
+            )
 
-        d3.rounded_rectangle((972, 728, 1828, 892), radius=18, fill=(2, 132, 199), outline=(255, 255, 255), width=2)
-        cta1 = "[HANDS-ON LAB] Try What-If-Not in Link Below!" if is_en else "[직접 실험] 설명란 능동적 사고 실험실 링크에서 직접 움직여 보세요!"
-        cta2 = "[SUBSCRIBE] @min7014_ai  |  min7014.github.io" if is_en else "[구독] @min7014_ai  |  원문 아카이브 min7014.github.io"
-        d3.text((998, 758), cta1, fill=(254, 240, 138), font=vmaker.get_font_for_lang(lang_code, 25, bold=True))
-        d3.text((998, 818), cta2, fill=(255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 27, bold=True))
+            d3.rounded_rectangle((972, 728, 1828, 892), radius=18, fill=(2, 132, 199), outline=(255, 255, 255), width=2)
+            cta1 = "[HANDS-ON LAB] Try What-If-Not in Link Below!" if is_en else "[직접 실험] 설명란 능동적 사고 실험실 링크에서 직접 움직여 보세요!"
+            cta2 = "[SUBSCRIBE] @min7014_ai  |  min7014.github.io" if is_en else "[구독] @min7014_ai  |  원문 아카이브 min7014.github.io"
+            d3.text((998, 758), cta1, fill=(254, 240, 138), font=vmaker.get_font_for_lang(lang_code, 25, bold=True))
+            d3.text((998, 818), cta2, fill=(255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 27, bold=True))
 
-        act3_tts = (
-            f"{bp['act3_en']} {act_bp['what_if_en']}"
-            if is_en
-            else f"{bp['act3_ko']} {act_bp['what_if_ko']}"
-        )
-        act3_mp3 = tmp_dir / "long_act3.mp3"
-        act3_seg = tmp_dir / "long_act3.mp4"
-        vmaker.synthesize_tts_mp3_sync(act3_tts, voice_name, act3_mp3, rate="+6%")
-        _encode_card_segment(act3_img, act3_mp3, act3_seg, ffmpeg_exe, ffprobe_exe)
-        long_segs.append(act3_seg)
+            act3_tts = (
+                f"{bp['act3_en']} {act_bp['what_if_en']}"
+                if is_en
+                else f"{bp['act3_ko']} {act_bp['what_if_ko']}"
+            )
+            act3_mp3 = tmp_dir / "long_act3.mp3"
+            act3_seg = tmp_dir / "long_act3.mp4"
+            vmaker.synthesize_tts_mp3_sync(act3_tts, voice_name, act3_mp3, rate="+6%")
+            _encode_card_segment(act3_img, act3_mp3, act3_seg, ffmpeg_exe, ffprobe_exe)
+            long_segs.append(act3_seg)
 
-        concat_long = tmp_dir / "concat_long.txt"
-        concat_long.write_text("\n".join(f"file '{p.as_posix()}'" for p in long_segs), encoding="utf-8")
-        raw_long = tmp_dir / "raw_long.mp4"
-        subprocess.run(
-            [ffmpeg_exe, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_long), "-c", "copy", str(raw_long)],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        _mix_calm_bgm(raw_long, long_mp4, ffmpeg_exe)
-        long_dur = vmaker.get_media_duration_seconds(long_mp4, ffprobe_exe)
+            concat_long = tmp_dir / "concat_long.txt"
+            concat_long.write_text("\n".join(f"file '{p.as_posix()}'" for p in long_segs), encoding="utf-8")
+            raw_long = tmp_dir / "raw_long.mp4"
+            subprocess.run(
+                [ffmpeg_exe, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_long), "-c", "copy", str(raw_long)],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            _mix_calm_bgm(raw_long, long_mp4, ffmpeg_exe)
+            long_dur = vmaker.get_media_duration_seconds(long_mp4, ffprobe_exe)
 
         # ==================== B. 1080x1920 9:16 능동 사고형 통찰 Q-#Shorts (<46s) ====================
         sh_segs: list[Path] = []
@@ -901,7 +909,7 @@ def render_issue_insight_bundle(bp: dict, lang_code: str = "ko") -> dict:
             if is_en
             else bp["issue_headline_ko"] + " 정답을 보기 전 2초 동안 어디에 핵심 단서를 잡을지 먼저 상상해 보세요!"
         )
-        vmaker.synthesize_tts_mp3_sync(sh_hook_tts, voice_name, sh1_mp3, rate="+18%")
+        vmaker.synthesize_tts_mp3_sync(sh_hook_tts, voice_name, sh1_mp3, rate="+8%")
         _encode_card_segment(s1, sh1_mp3, sh1_seg, ffmpeg_exe, ffprobe_exe)
         sh_segs.append(sh1_seg)
 
@@ -937,7 +945,9 @@ def render_issue_insight_bundle(bp: dict, lang_code: str = "ko") -> dict:
             _paste_clean_pdf_preview(sc_v, doc, (48, 236, 1032, 1280), dp_i)
 
             p_match = pages[min(len(pages) - 1, dp_i)]
-            clue_txt = ((p_match.get("narrations") or {}).get(lang_code) or p_match.get("explanation_text") or "").strip()
+            clue_txt = ((p_match.get("narrations") or {}).get(lang_code) or ("" if is_en else p_match.get("explanation_text")) or "").strip()
+            if is_en and re.search(r"[가-힣]", clue_txt):
+                clue_txt = ""
             sents = [x.strip() for x in re.split(r"(?<=[.?!])\s+", clue_txt) if x.strip() and "안녕하세요" not in x]
             short_clue = sents[-1] if sents else ("Visual symmetry connects the core condition directly!" if is_en else "보조선과 대칭 구조가 가정과 결론을 한눈에 연결합니다!")
             if len(short_clue) > (130 if is_en else 76):
@@ -951,7 +961,7 @@ def render_issue_insight_bundle(bp: dict, lang_code: str = "ko") -> dict:
 
             sh_m_mp3 = tmp_dir / f"sh_{si}.mp3"
             sh_m_seg = tmp_dir / f"sh_{si}.mp4"
-            vmaker.synthesize_tts_mp3_sync(short_clue, voice_name, sh_m_mp3, rate="+18%")
+            vmaker.synthesize_tts_mp3_sync(short_clue, voice_name, sh_m_mp3, rate="+8%")
             _encode_card_segment(sc_v, sh_m_mp3, sh_m_seg, ffmpeg_exe, ffprobe_exe)
             sh_segs.append(sh_m_seg)
 
@@ -983,7 +993,7 @@ def render_issue_insight_bundle(bp: dict, lang_code: str = "ko") -> dict:
             if is_en
             else bp["new_insight_ko"] + " 조건이 바뀌면 어떻게 될지 아래 관련 동영상 본편에서 직접 확인하고 구독해 두세요!"
         )
-        vmaker.synthesize_tts_mp3_sync(sh_out_tts, voice_name, sh4_mp3, rate="+18%")
+        vmaker.synthesize_tts_mp3_sync(sh_out_tts, voice_name, sh4_mp3, rate="+8%")
         _encode_card_segment(s4, sh4_mp3, sh4_seg, ffmpeg_exe, ffprobe_exe)
         sh_segs.append(sh4_seg)
 
@@ -996,22 +1006,6 @@ def render_issue_insight_bundle(bp: dict, lang_code: str = "ko") -> dict:
         )
         _mix_calm_bgm(raw_sh, short_mp4, ffmpeg_exe)
         short_dur = vmaker.get_media_duration_seconds(short_mp4, ffprobe_exe)
-        if short_dur >= 52.0:
-            spd = min(1.75, round(short_dur / 44.0, 3))
-            fast_sh = tmp_dir / "fast_sh.mp4"
-            subprocess.run(
-                [
-                    ffmpeg_exe, "-y", "-i", str(short_mp4),
-                    "-filter_complex", f"[0:v]setpts=PTS/{spd}[v];[0:a]atempo={spd}[a]",
-                    "-map", "[v]", "-map", "[a]",
-                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "19", "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-                    str(fast_sh),
-                ],
-                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            shutil.copy2(fast_sh, short_mp4)
-            short_dur = vmaker.get_media_duration_seconds(short_mp4, ffprobe_exe)
 
         pkg_meta = {
             "long_mp4": str(long_mp4.relative_to(ROOT_DIR)).replace("\\", "/"),
@@ -1019,6 +1013,8 @@ def render_issue_insight_bundle(bp: dict, lang_code: str = "ko") -> dict:
             "long_duration_sec": round(long_dur, 2),
             "short_mp4": str(short_mp4.relative_to(ROOT_DIR)).replace("\\", "/"),
             "short_duration_sec": round(short_dur, 2),
+            "short_speech_rate": "+8%",
+            "short_atempo_speedup": False,
             "issue_category": bp["issue_category_en"] if is_en else bp["issue_category_ko"],
             "issue_headline": bp["issue_headline_en"] if is_en else bp["issue_headline_ko"],
             "pedagogical_insight": bp["new_insight_en"] if is_en else bp["new_insight_ko"],

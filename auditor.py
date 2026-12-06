@@ -549,6 +549,32 @@ def run_full_audit(auto_fix: bool = False, check_live_youtube: bool = False) -> 
                     f"{rel_g}: Policy 87 단기 클릭베이트 문구 잔존 ('{tok}')"
                 )
 
+    # Policy 94: 전 숏폼 강의 동일 말속도(+8%) 통일 및 atempo 강제 배속 영구 금지 검증 (Rule 5 Stage 2)
+    shorts_rate_creators = (
+        "min7014_video_maker.py",
+        "exam_hybrid_creator.py",
+        "nano_banana_cinema_creator.py",
+        "creative_idea_cinema.py",
+        "math_issue_insight_creator.py",
+        "build_min7014_bridge_cinema.py",
+    )
+    for rel_sr in shorts_rate_creators:
+        srf = ROOT_DIR / rel_sr
+        if not srf.exists():
+            continue
+        sr_code = "\n".join(
+            ln for ln in srf.read_text(encoding="utf-8", errors="ignore").splitlines()
+            if not ln.lstrip().startswith("#")
+        )
+        if "atempo=" in sr_code:
+            findings["L7_visual_integrity"].append(
+                f"{rel_sr}: Policy 94 위반 — 숏폼 ffmpeg atempo 강제 배속 코드 잔존"
+            )
+        if re.search(r'rate\s*=\s*["\']\+[1-9][0-9]+%', sr_code):
+            findings["L7_visual_integrity"].append(
+                f"{rel_sr}: Policy 94 위반 — 과속 TTS rate(+10% 이상) 잔존 (강의 동일 +8% 기준)"
+            )
+
     # genie3_world_controller.py 3D 입체 은선(점선)·구-타원 차폐(Ray-Sphere Occlusion)·실루엣 외접 무결성 점검 (Policy 67)
     gw_file = ROOT_DIR / "genie3_world_controller.py"
     if gw_file.exists():

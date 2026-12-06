@@ -374,6 +374,8 @@ python -X utf8 pr.py status
 - ✅ **63. 3D 입체 도형 Ray-Occlusion 은선(점선) 분리 및 원뿔·구 외접 정밀 작도 원칙 (`genie3_world_controller.py`)**
 - ✅ **64. 전 학습 자원 100% 무광고·무료 개방 및 유튜브(`@min7014_ai`) 단일 1차 수익원 집중 원칙 (`2026-11-19` 확정 · `Policy 77`)**
 - ✅ **65. 전담 사이버보안·계정인증·시크릿·인프라 방어 에이전트(`security`) 상시 가동 원칙 (`2026-11-23` 신설 · 8대 전문 에이전트 체제)**
+- ✅ **66. 상시 수학적 정합성·진리값 절대 검증 원칙 (`2026-11-27` 확정 · `Policy 92`)**
+- ✅ **67. 수학공학도구 매뉴얼·강의록·교구활동 vs 수학 정리 증명 완전 분리 원칙 (`2026-12-02` 확정 · `Policy 93`)**
 - ✅ **18. 8대 아키타입 맞춤 네온 시네마 썸네일(배너 블라인드니스 제거) & 5초 암산 챌린지 고정댓글(`build_viral_comment_puzzle`) & 마스터클래스 Vol.1~3 확장 정책**
 - ✅ **19. 비수학 공지/목차 페이지 영구 퍼지 및 350+ 전 주제 한/영 제목 단어·조사·전치사 절단 ZERO 전수 검증 정책**
 <!-- AUTO_SYNC_POLICY_REGISTRY_END -->
@@ -1080,3 +1082,16 @@ python -X utf8 pr.py status
      - 질문 쇼츠 2편 재렌더링·삭제 교체: `mjdCWFyT2_4`(`2021042605`) ➔ `https://youtube.com/shorts/xwbGGHnCCXw`, `Nuc8vxUy29M`(`2021042618`) ➔ `https://youtube.com/shorts/-Lk6uhzRDVU`
      - 1080p 매뉴얼 본편 4편(`c17PD0Oe0BU`, `d9qIU0GKWF4`, `wOr_7G2iPR0`, `E2_aaL4ddCI`) 라이브 제목·설명·태그·커스텀 썸네일 즉시 교정 및 데몬 풀재렌더링(`needs_youtube_upload=True`) 예약
      - 매뉴얼 마스터클래스 3편(`7Fu3kio9QSw` Vol.56, `4gyzj1nw61s` Vol.55, `IQ9WajqkTmw` Vol.54) 라이브 제목·설명·태그 교정 완료
+
+### [Policy 94] 전 유튜브 숏폼(#Shorts) 강의 동일 말속도(`+8%`) 통일 및 `atempo` 강제 배속 영구 금지 원칙 (`2026-12-06` 확정 · 회장님 지시)
+- **회장님(`min7014`) 원문 지시 (`2026-12-06`)**:
+  > *"https://www.youtube.com/shorts/bl9aJcODAw4 숏츠의 말의 속도도 https://www.youtube.com/watch?v=16t8YjLWYf0 다른 강의 영상과 같은 속도로 해주기를 바란다. 그리고 모든 만들어진 숏츠의 말의 속도를 확인해서 고쳐주기 바란다."*
+- **근본 원인 규명**:
+  - 기준 강의 `16t8YjLWYf0`(`2012100302`, `exam_hybrid_creator.py`)는 Edge-TTS `rate="+8%"`에 `atempo` 후속 배속 `0%`로 차분하게 낭독되는 반면, `bl9aJcODAw4`(`2016012801` 질문형 쇼츠) 및 6개 쇼츠 제작 엔진 전체가 ① Edge-TTS 과속(`+18%` / `+20%` / `+22%`)에 더해 ② `ffmpeg` 후처리(`setpts=PTS/speed_factor`, `atempo=speed_factor`)로 44~49초 한도에 강제 압축하여 약 `1.7~1.8배` 이상의 비정상적 빠른 말속도를 발생시키고 있었다.
+- **영구 코드 교정 및 기계적 검증 체계**:
+  1. **[전 6대 쇼츠 제작기 `rate="+8%"` 통일 및 `atempo` 완전 삭제]**: `min7014_video_maker.py`(`SHORTS_LECTURE_TTS_RATE = "+8%"`), `exam_hybrid_creator.py`, `nano_banana_cinema_creator.py`, `creative_idea_cinema.py`, `math_issue_insight_creator.py`, `build_min7014_bridge_cinema.py` 전수에서 `rate="+18%~+22%"`를 `+8%`로 통일하고 `atempo` 압축 블록을 완전 제거했으며, 영문 쇼츠 구간 한글 폴백 차단 가드를 보강했다.
+  2. **[`auditor.py` L7 기계적 재발 방지 게이트 (`Rule 5 Stage 2`)]**: 위 6개 제작 파일(주석 제외) 내 `atempo=` 또는 `rate="+10%"` 이상 과속 설정이 단 1건이라도 존재하면 `L7_visual_integrity`에서 즉시 위반으로 차단한다.
+  3. **[전수 감사·단계별 배치 수리·라이브 교체 엔진 (`fix_all_shorts_speech_rate.py`)]**:
+     - 전수 감사 결과: 고유 쇼츠 총 **3,401편**(라이브 유튜브 **415편** + 잔여 로컬 2,968편 + Tier 0 37편).
+     - **Tier 0 핵심 37편 100% 즉시 재렌더링 완료**: `bl9aJcODAw4`(`2016012801_short_q_ko`, `44.58s ➔ 77.8s`), `2012100302_exam_short_ko`(`32.92s ➔ 35.93s`), `nano_banana` 14편(예: `2017090101:ko` `39.6s ➔ 64.5s`), `issue_insight` 12편, `bridge_short`(`33.71s ➔ 36.83s`) 전량 강의 동일 말속도(`+8%`, `atempo=False`) 적용 완료.
+     - **전체 백그라운드 일괄 수리 & 라이브 교체 큐**: `fix_all_shorts_speech_rate.py --fix-all --workers 3` 무창(`CREATE_NO_WINDOW`) 워커가 Tier 1(라이브 415편) ➔ Tier 2(잔여 로컬 전수)를 재개 가능 체크포인트로 순차 재렌더링하며, 만료된 OAuth(`youtube_token_min7014_ai.json`)는 `--reauth-ai` 재인증 후 `--replace-youtube`로 `bl9aJcODAw4`를 0순위로 하여 안전 삭제·재업로드 교체한다(기존 라이브 URL 보존).

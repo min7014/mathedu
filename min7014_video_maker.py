@@ -3983,6 +3983,9 @@ async def synthesize_edge_tts_mp3(text, voice_name, out_mp3_path, rate="-2%"):
         raise last_err
 
 
+SHORTS_LECTURE_TTS_RATE = "+8%"
+
+
 def synthesize_tts_mp3_sync(text, voice_name, out_mp3_path, rate="-2%"):
     asyncio.run(synthesize_edge_tts_mp3(text, voice_name, out_mp3_path, rate=rate))
 
@@ -7435,14 +7438,17 @@ def build_youtube_short_metadata(sdoc, lang_code, duration_sec):
     cat_type = (sdoc.get("teacher_proof_analysis") or {}).get("category_type", "geometry")
     is_tm = (cat_type == "math_engineering_tools") or is_math_tool_manual_topic(sdoc=sdoc)
 
+    dur_badge_ko = f"{round(duration_sec)}초" if duration_sec >= 55.0 else "45초"
+    dur_badge_en = f"{round(duration_sec)}s" if duration_sec >= 55.0 else "45s"
+
     if lang_code == "ko":
         if is_tm:
             hook_ko = _smart_concise_topic_title(
-                f"메뉴 암기 ZERO! {concise_ko} 45초 실습 매뉴얼", max_len=48, lang="ko"
+                f"메뉴 암기 ZERO! {concise_ko} {dur_badge_ko} 실습 매뉴얼", max_len=48, lang="ko"
             )
             short_title = f"🛠️ {hook_ko} #Shorts #수학공학도구"
             if len(short_title) > 98:
-                short_title = f"🛠️ {concise_ko} 45초 실습 매뉴얼 #Shorts #수학공학도구"
+                short_title = f"🛠️ {concise_ko} {dur_badge_ko} 실습 매뉴얼 #Shorts #수학공학도구"
             desc = (
                 f"🎬 [1080p 전체 수학공학도구 실습 매뉴얼 본편 바로 보기]\n"
                 f"👉 1080p 실습 본편: {full_yt}\n"
@@ -7460,16 +7466,16 @@ def build_youtube_short_metadata(sdoc, lang_code, duration_sec):
             tags = ["Shorts", "유튜브쇼츠", "수학공학도구", "실습매뉴얼", "동적기하", concise_ko, "MathLab", "GeoGebra", "AlgeoMath", "min7014_ai"]
         else:
             default_hook_ko = (
-                f"공식 외우지 마세요! {concise_ko} 45초 원리 완성"
+                f"공식 외우지 마세요! {concise_ko} {dur_badge_ko} 원리 완성"
                 if cat_type in ("algebra", "number")
-                else f"보조선 딱 1줄의 마법! {concise_ko} 45초 시각 증명"
+                else f"보조선 딱 1줄의 마법! {concise_ko} {dur_badge_ko} 시각 증명"
             )
             hook_ko = _smart_concise_topic_title(viral_hooks.get("ko") or default_hook_ko, max_len=48, lang="ko")
             short_title = f"🔥 {hook_ko} | {concise_ko} #Shorts #수학"
             if len(short_title) > 98:
-                short_title = f"🔥 공식 외우지 마세요! {concise_ko} 45초 시각 증명 #Shorts #수학"
+                short_title = f"🔥 공식 외우지 마세요! {concise_ko} {dur_badge_ko} 시각 증명 #Shorts #수학"
             if len(short_title) > 98:
-                short_title = f"🔥 {concise_ko} — 45초 시각적 수학 증명 #Shorts #수학"
+                short_title = f"🔥 {concise_ko} — {dur_badge_ko} 시각적 수학 증명 #Shorts #수학"
             desc = (
                 f"🎬 [1080p 전체 단계별 본편 & 8분 마스터클래스 바로 보기]\n"
                 f"👉 1080p 본편: {full_yt}\n"
@@ -7491,10 +7497,10 @@ def build_youtube_short_metadata(sdoc, lang_code, duration_sec):
             tags = ["Shorts", "유튜브쇼츠", "수학", "기하학", "시각적증명", concise_ko, "직관수학", "min7014_ai", "수능수학", "보조선"]
     else:
         if is_tm:
-            hook_en = _smart_concise_topic_title(f"No Menu Rote! {concise_en} 45s Guide", max_len=50, lang="en")
+            hook_en = _smart_concise_topic_title(f"No Menu Rote! {concise_en} {dur_badge_en} Guide", max_len=50, lang="en")
             short_title = f"🛠️ {hook_en} #Shorts #MathLab"
             if len(short_title) > 98:
-                short_title = f"🛠️ {concise_en} — 45s Interactive Math Tool Guide #Shorts #MathLab"
+                short_title = f"🛠️ {concise_en} — {dur_badge_en} Interactive Math Tool Guide #Shorts #MathLab"
             desc = (
                 f"🎬 [Watch Full 1080p Interactive Math Tool Manual]\n"
                 f"👉 Full 1080p Walkthrough: {full_yt}\n"
@@ -7509,12 +7515,12 @@ def build_youtube_short_metadata(sdoc, lang_code, duration_sec):
             )
             tags = ["Shorts", "MathShorts", "MathLab", "DynamicGeometry", "MathToolGuide", concise_en, "GeoGebra", "AlgeoMath", "min7014_ai"]
         else:
-            hook_en = _smart_concise_topic_title(viral_hooks.get("en") or f"Don't Memorize! {concise_en} in 45s", max_len=50, lang="en")
+            hook_en = _smart_concise_topic_title(viral_hooks.get("en") or f"Don't Memorize! {concise_en} in {dur_badge_en}", max_len=50, lang="en")
             short_title = f"🔥 {hook_en} | {concise_en} #Shorts #Math"
             if len(short_title) > 98:
-                short_title = f"🔥 Don't Memorize! {concise_en} 45s Visual Proof #Shorts #Math"
+                short_title = f"🔥 Don't Memorize! {concise_en} {dur_badge_en} Visual Proof #Shorts #Math"
             if len(short_title) > 98:
-                short_title = f"🔥 {concise_en} — 45s Visual Math Proof #Shorts #Math"
+                short_title = f"🔥 {concise_en} — {dur_badge_en} Visual Math Proof #Shorts #Math"
             desc = (
                 f"🎬 [Watch Full 1080p Proof & 8-Min Masterclass Compilation]\n"
                 f"👉 Full 1080p Step-by-Step Video: {full_yt}\n"
@@ -7619,7 +7625,7 @@ def render_youtube_short_vertical(slug_key="math20250130001", lang_code="ko"):
 
             mp3_p = tmp_dir / f"short_{seq_idx:02d}.mp3"
             seg_p = tmp_dir / f"short_{seq_idx:02d}.mp4"
-            synthesize_tts_mp3_sync(short_narration, voice_name, mp3_p, rate="+20%")
+            synthesize_tts_mp3_sync(short_narration, voice_name, mp3_p, rate=SHORTS_LECTURE_TTS_RATE)
             seg_audio_dur = get_media_duration_seconds(mp3_p, ffprobe_exe)
 
             # 현재 단계에 해당하는 연속 PDF 플립북 프레임 추출 (최대 6프레임 모션 애니메이션)
@@ -7782,23 +7788,6 @@ def render_youtube_short_vertical(slug_key="math20250130001", lang_code="ko"):
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         dur = get_media_duration_seconds(out_short, ffprobe_exe)
-        # [v6.0 Golden Shorts Retention Duration (36~47s)]: 49초 이상이면 배속을 미세 조정하여 완주율(APV >= 105%)이 가장 높은 44.5초로 맞춤
-        if dur >= 49.0:
-            speed_factor = round((dur / 44.5), 3)
-            trimmed_short = tmp_dir / f"{slug_key}_short_{lang_code}_fast.mp4"
-            subprocess.run(
-                [
-                    ffmpeg_exe, "-y", "-i", str(out_short),
-                    "-filter_complex", f"[0:v]setpts=PTS/{speed_factor}[v];[0:a]atempo={min(2.0, speed_factor)}[a]",
-                    "-map", "[v]", "-map", "[a]",
-                    "-c:v", "libx264", "-profile:v", "high", "-crf", "18", "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-                    str(trimmed_short),
-                ],
-                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            shutil.copyfile(trimmed_short, out_short)
-            dur = get_media_duration_seconds(out_short, ffprobe_exe)
 
         # 숏폼 메타데이터 및 대본 JSON 업데이트
         short_meta = build_youtube_short_metadata(sdoc, lang_code, dur)
@@ -7834,12 +7823,16 @@ def render_youtube_short_vertical(slug_key="math20250130001", lang_code="ko"):
             "local_mp4_path": f"video_lectures/shorts/{slug_key}_short_{lang_code}.mp4",
             "duration_sec": round(dur, 2),
             "aspect_ratio": "9:16 (1080x1920)",
+            "speech_rate": SHORTS_LECTURE_TTS_RATE,
+            "atempo_speedup": False,
             "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "needs_youtube_upload": True,
         }
         script_path.write_text(json.dumps(sdoc, ensure_ascii=False, indent=2), encoding="utf-8")
 
-        # 1-Drag 업로드 폴더에도 자동 복사
+        # 1-Drag 업로드 폴더에도 자동 복사 (구버전 파일 정리 후 동기화)
+        for stale_p in ready_shorts_dir.glob(f"*[{slug_key}_SHORT_{lang_code.upper()}].mp4"):
+            stale_p.unlink(missing_ok=True)
         safe_t = re.sub(r'[\\/:*?"<>|]', " ", short_meta["title"]).strip()
         ready_dst = ready_shorts_dir / f"{safe_t[:75]} [{slug_key}_SHORT_{lang_code.upper()}].mp4"
         _safe_sync_file(out_short, ready_dst)
@@ -7989,9 +7982,9 @@ def render_question_short_vertical(slug_key="math20250130001", lang_code="ko"):
             draw.rounded_rectangle((40, 48, 1040, 268), radius=26, fill=(15, 23, 42), outline=(56, 189, 248), width=3)
             draw.rounded_rectangle((68, 68, 680, 116), radius=16, fill=(13, 148, 136))
             if is_tm:
-                badge_txt = "🛠️ 수학공학도구 탐구 실습 · 45초 #Shorts" if lang_code == "ko" else "🛠️ Interactive Math Tool Lab #Shorts"
+                badge_txt = "🛠️ 수학공학도구 탐구 실습 · 핵심 #Shorts" if lang_code == "ko" else "🛠️ Interactive Math Tool Lab #Shorts"
             else:
-                badge_txt = "❓ 질문하는 수업 · 45초 발문 #Shorts" if lang_code == "ko" else "❓ Question-Asking Classroom #Shorts"
+                badge_txt = "❓ 질문하는 수업 · 핵심 발문 #Shorts" if lang_code == "ko" else "❓ Question-Asking Classroom #Shorts"
             draw.text((86, 76), badge_txt, fill=(255, 255, 255), font=font_sub)
 
             step_label = f"Q-STEP {seq_idx}/{total_seqs}"
@@ -8034,7 +8027,7 @@ def render_question_short_vertical(slug_key="math20250130001", lang_code="ko"):
             )
             mp3_p = tmp_dir / f"qshort_{seq_idx:02d}.mp3"
             seg_p = tmp_dir / f"qshort_{seq_idx:02d}.mp4"
-            synthesize_tts_mp3_sync(q_short_narr, voice_name, mp3_p, rate="+18%")
+            synthesize_tts_mp3_sync(q_short_narr, voice_name, mp3_p, rate=SHORTS_LECTURE_TTS_RATE)
             seg_audio_dur = get_media_duration_seconds(mp3_p, ffprobe_exe)
 
             # 4) 플립북 프레임 시퀀스 추출 (v6.0 무한 루프 연결 포함)
@@ -8214,26 +8207,12 @@ def render_question_short_vertical(slug_key="math20250130001", lang_code="ko"):
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         dur = get_media_duration_seconds(out_short, ffprobe_exe)
-        # [v6.0] 36~46초 황금 쇼츠 리텐션 존(Golden Shorts Retention Zone) 자동 튜닝
-        if dur >= 49.0:
-            speed_factor = round((dur / 44.5), 3)
-            trimmed_short = tmp_dir / f"{slug_key}_short_q_{lang_code}_fast.mp4"
-            subprocess.run(
-                [
-                    ffmpeg_exe, "-y", "-i", str(out_short),
-                    "-filter_complex", f"[0:v]setpts=PTS/{speed_factor}[v];[0:a]atempo={min(2.0, speed_factor)}[a]",
-                    "-map", "[v]", "-map", "[a]",
-                    "-c:v", "libx264", "-profile:v", "high", "-crf", "18", "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-                    str(trimmed_short),
-                ],
-                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            shutil.copyfile(trimmed_short, out_short)
-            dur = get_media_duration_seconds(out_short, ffprobe_exe)
 
         pub_qshort_path = pub_short_dir / f"{slug_key}_short_q_{lang_code}.mp4"
         _safe_sync_file(out_short, pub_qshort_path)
+        qc_mirror_path = ROOT_DIR / "video_lectures" / "question_classroom" / f"{slug_key}_short_q_{lang_code}.mp4"
+        if qc_mirror_path.exists():
+            _safe_sync_file(out_short, qc_mirror_path)
 
         # [자동 교체 원칙] 질문형 숏폼이 새로 제작/업데이트되면 기존 채널의 구버전 질문형 숏폼 삭제 큐 등록 및 삭제
         try:
@@ -8262,11 +8241,15 @@ def render_question_short_vertical(slug_key="math20250130001", lang_code="ko"):
             "duration_sec": round(dur, 2),
             "aspect_ratio": "9:16 (1080x1920)",
             "pedagogy_mode": "Question-Asking Short (Notice & Wonder -> Socratic -> What-If-Not)",
+            "speech_rate": SHORTS_LECTURE_TTS_RATE,
+            "atempo_speedup": False,
             "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "needs_youtube_upload": True,
         }
         script_path.write_text(json.dumps(sdoc, ensure_ascii=False, indent=2), encoding="utf-8")
 
+        for stale_p in ready_shorts_dir.glob(f"*[{slug_key}_QSHORT_{lang_code.upper()}].mp4"):
+            stale_p.unlink(missing_ok=True)
         safe_t = re.sub(r'[\\/:*?"<>|]', " ", qshort_title).strip()
         ready_dst = ready_shorts_dir / f"{safe_t[:72]} [{slug_key}_QSHORT_{lang_code.upper()}].mp4"
         _safe_sync_file(out_short, ready_dst)

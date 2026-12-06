@@ -490,3 +490,9 @@
 - **절대 분리 원칙 (22개 매뉴얼 슬러그 + 전 에디션·지식DB 적용)**:
   1. **[6대 영상 에디션 & 업로더 전면 분리 (`min7014_video_maker.py`, `finance.py`)]**: `is_math_tool_manual_topic()` (`MATH_TOOL_MANUAL_SLUGS` 22개 + 키워드·`math_engineering_tools` 판별)에 해당하는 모든 주제는 일반 본편·질문형 본편·일반 쇼츠·질문형 쇼츠·다국어 현지화·첫 댓글·썸네일·마스터클래스 제목까지 100% **실습 매뉴얼·동적 구속 조건 설계 프레이밍**으로만 생성·업로드합니다.
   2. **[`auditor.py` L8 Fail-Closed 하드 게이트 강화]**: `check_script_math_correctness()` 14번 규칙으로 매뉴얼·강의록 스크립트, 4대 패키지 메타, `assets/min7014_deep_knowledge.json` 내 증명 프레이밍 혼입 및 `category_type` 오분류를 상시 적발하고, `upload_short_to_youtube`·`upload_question_classroom_to_youtube`·`upload_question_short_to_youtube`·`upload_slug_to_youtube` 직전 `verify_math_before_upload()`가 불합격 시 업로드를 즉시 차단합니다.
+
+## 68. 전 숏폼(#Shorts) 강의 동일 말속도(`+8%`) 통일 및 `atempo` 배속 영구 금지 원칙 (`2026-12-06` 확정 · `Policy 94`)
+- **발단 및 기준 (`bl9aJcODAw4` vs `16t8YjLWYf0`)**: 숏폼(`#Shorts`)에서 과속 TTS(`+18%~+22%`)와 `ffmpeg atempo` 강제 배속 압축을 영구 폐지하고, 모든 숏폼의 말속도를 1080p 강의 본편과 동일한 **`rate="+8%"`, `atempo=False`**로 통일합니다.
+- **영구 적용 및 검증 체계**:
+  1. **[6대 쇼츠 제작기 전면 통일]**: `min7014_video_maker.py`, `exam_hybrid_creator.py`, `nano_banana_cinema_creator.py`, `creative_idea_cinema.py`, `math_issue_insight_creator.py`, `build_min7014_bridge_cinema.py` 전 구간에서 `rate="+8%"` 고정 및 `atempo` 제거.
+  2. **[`auditor.py` L7 상시 감시 & `fix_all_shorts_speech_rate.py` 전수 수리]**: 6개 제작기 내 `atempo=` 또는 `+10%` 이상 과속 TTS를 기계적으로 상시 차단하며, 기존 로컬(3,401편)·라이브(415편) 전수 재렌더링 및 OAuth 재인증(`--reauth-ai`) 후 `--replace-youtube` 순차 교체를 유지합니다.

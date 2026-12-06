@@ -513,7 +513,7 @@ def _mix_ambient_bgm(raw_in: Path, out_mp4: Path, ffmpeg_exe: str):
     )
 
 
-def render_nano_banana_bundle(bp: dict, lang_code: str = "ko") -> dict:
+def render_nano_banana_bundle(bp: dict, lang_code: str = "ko", short_only: bool = False) -> dict:
     """
     단일 블루프린트에 대해:
     1) 1080p 16:9 '나노바나나 실생활 시각 미스터리(Act 1) → min7014 오리지널 원문 증명 + 가상 지휘봉(Act 2) → 유레카 완결(Act 3)'
@@ -546,7 +546,8 @@ def render_nano_banana_bundle(bp: dict, lang_code: str = "ko") -> dict:
     long_thumb = NB_OUT_DIR / f"{slug}_nb_{lang_code}_thumb.png"
     short_mp4 = NB_OUT_DIR / f"{slug}_nb_short_{lang_code}.mp4"
 
-    render_nano_banana_thumbnail(bp, doc, lang_code, long_thumb)
+    if not short_only or not long_thumb.exists():
+        render_nano_banana_thumbnail(bp, doc, lang_code, long_thumb)
 
     pages = sdoc.get("pages") or []
     n_pages = len(pages)
@@ -559,19 +560,6 @@ def render_nano_banana_bundle(bp: dict, lang_code: str = "ko") -> dict:
 
     tmp_dir = Path(tempfile.mkdtemp(prefix=f"nb_cin_{slug}_{lang_code}_"))
     try:
-        # ==================== A. 1080p 16:9 시네마 하이브리드 본편 ====================
-        long_segs = []
-
-        # --- Act 1: 나노바나나 24fps 시네마틱 줌 + 정밀 수학 미스터리 HUD ---
-        hud1 = Image.new("RGBA", (1920, 1080), (0, 0, 0, 0))
-        d1 = ImageDraw.Draw(hud1)
-        for x in range(960, 1920):
-            a = int(min(226, max(0, (x - 960) / 180.0 * 222)))
-            d1.line([(x, 0), (x, 1080)], fill=(10, 18, 36, a), width=1)
-        d1.rounded_rectangle((52, 38, 1868, 138), radius=20, fill=(15, 28, 60, 230), outline=(56, 189, 248, 255), width=3)
-        d1.text((84, 64), bp["badge_en"] if is_en else bp["badge_ko"], fill=(255, 255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 36, bold=True))
-        d1.text((1420, 66), "▶ 3-SEC MYSTERY" if is_en else "▶ 3초 직관 챌린지!", fill=(250, 204, 21, 255), font=vmaker.get_font_for_lang(lang_code, 34, bold=True))
-
         def _wrap_fit_lines(draw_ctx: ImageDraw.ImageDraw, text_str: str, max_px_w: int, max_box_h: int, start_fs: int, min_fs: int = 22) -> tuple[list[str], object, int]:
             clean_str = re.sub(r"\s+", " ", str(text_str or "")).strip()
             best_lines = [clean_str]
@@ -598,119 +586,138 @@ def render_nano_banana_bundle(bp: dict, lang_code: str = "ko") -> dict:
                     break
             return best_lines, best_font, best_step
 
-        d1.rounded_rectangle((1060, 196, 1856, 896), radius=26, fill=(15, 23, 42, 232), outline=(56, 189, 248, 255), width=3)
-        prob_lines, f_prob, step_prob = _wrap_fit_lines(d1, bp["problem_label_en"] if is_en else bp["problem_label_ko"], 706, 304, 38, 26)
-        y_t = 236
-        for line in prob_lines:
-            d1.text((1102, y_t), line, fill=(255, 255, 255, 255), font=f_prob)
-            y_t += step_prob
-        d1.rounded_rectangle((1096, 560, 1820, 704), radius=18, fill=(2, 132, 199, 235), outline=(250, 204, 21, 255), width=3)
-        cap_lines, f_cap1, step_cap1 = _wrap_fit_lines(d1, bp["figure_caption_en"] if is_en else bp["figure_caption_ko"], 668, 112, 33, 23)
-        y_c1 = 560 + max(16, (144 - len(cap_lines) * step_cap1) // 2)
-        for cl in cap_lines:
-            d1.text((1124, y_c1), cl, fill=(254, 240, 138, 255), font=f_cap1)
-            y_c1 += step_cap1
-        d1.text(
-            (1102, 768),
-            "★ Spot ONE visual invariant—zero messy algebra!" if is_en else "★ 복잡한 식 대신 숨은 보조선·불변량을 찾아보세요!",
-            fill=(125, 211, 252, 255),
-            font=vmaker.get_font_for_lang(lang_code, 27 if is_en else 28, bold=True),
-        )
+        # ==================== A. 1080p 16:9 시네마 하이브리드 본편 ====================
+        existing_nb_pkg = ((sdoc.get("nano_banana_packages") or {}).get(lang_code) or {})
+        long_dur = float(existing_nb_pkg.get("long_duration_sec") or 0.0)
+        if short_only:
+            if long_dur <= 0.0 and long_mp4.exists():
+                long_dur = vmaker.get_media_duration_seconds(long_mp4, ffprobe_exe)
+        else:
+            long_segs = []
 
-        act1_mp3 = tmp_dir / "long_act1.mp3"
-        act1_seg = tmp_dir / "long_act1.mp4"
-        vmaker.synthesize_tts_mp3_sync(bp["act1_en"] if is_en else bp["act1_ko"], voice_name, act1_mp3, rate="+8%")
-        _encode_cinematic_art_card(art_16x9, hud1, act1_mp3, act1_seg, ffmpeg_exe, ffprobe_exe, 1920, 1080, flow_clip_mp4=flow_clip, target_fps=seg_fps)
-        long_segs.append(act1_seg)
+            # --- Act 1: 나노바나나 24fps 시네마틱 줌 + 정밀 수학 미스터리 HUD ---
+            hud1 = Image.new("RGBA", (1920, 1080), (0, 0, 0, 0))
+            d1 = ImageDraw.Draw(hud1)
+            for x in range(960, 1920):
+                a = int(min(226, max(0, (x - 960) / 180.0 * 222)))
+                d1.line([(x, 0), (x, 1080)], fill=(10, 18, 36, a), width=1)
+            d1.rounded_rectangle((52, 38, 1868, 138), radius=20, fill=(15, 28, 60, 230), outline=(56, 189, 248, 255), width=3)
+            d1.text((84, 64), bp["badge_en"] if is_en else bp["badge_ko"], fill=(255, 255, 255, 255), font=vmaker.get_font_for_lang(lang_code, 36, bold=True))
+            d1.text((1420, 66), "▶ 3-SEC MYSTERY" if is_en else "▶ 3초 직관 챌린지!", fill=(250, 204, 21, 255), font=vmaker.get_font_for_lang(lang_code, 34, bold=True))
 
-        # --- Act 2: min7014.github.io 오리지널 원문 PDF + Rule 43 메이플 가상 지휘봉 ---
-        prev_slide_raw = None
-        for idx_s, p_idx in enumerate(mid_indices, 1):
-            p_info = pages[p_idx]
-            doc_p = min(len(doc) - 1, max(0, int(p_info.get("page", p_idx + 1)) - 1))
-            pix = doc[doc_p].get_pixmap(dpi=240)
-            s_raw = vmaker._mask_pdf_bottom_author_bar(Image.frombytes("RGB", [pix.width, pix.height], pix.samples))
-            bbox_norm = _compute_normalized_diff_bbox(prev_slide_raw, s_raw)
-            prev_slide_raw = s_raw
-
-            frame = Image.new("RGB", (1920, 1080), (10, 16, 34))
-            df = ImageDraw.Draw(frame)
-            df.rounded_rectangle((48, 24, 1872, 104), radius=16, fill=(15, 23, 42), outline=(2, 132, 199), width=2)
-            hdr = (
-                f"■ Original Visual Proof STEP {idx_s}/{len(mid_indices)} · min7014.github.io"
-                if is_en
-                else f"■ 오리지널 단계별 시각 증명 STEP {idx_s}/{len(mid_indices)} · min7014.github.io"
+            d1.rounded_rectangle((1060, 196, 1856, 896), radius=26, fill=(15, 23, 42, 232), outline=(56, 189, 248, 255), width=3)
+            prob_lines, f_prob, step_prob = _wrap_fit_lines(d1, bp["problem_label_en"] if is_en else bp["problem_label_ko"], 706, 304, 38, 26)
+            y_t = 236
+            for line in prob_lines:
+                d1.text((1102, y_t), line, fill=(255, 255, 255, 255), font=f_prob)
+                y_t += step_prob
+            d1.rounded_rectangle((1096, 560, 1820, 704), radius=18, fill=(2, 132, 199, 235), outline=(250, 204, 21, 255), width=3)
+            cap_lines, f_cap1, step_cap1 = _wrap_fit_lines(d1, bp["figure_caption_en"] if is_en else bp["figure_caption_ko"], 668, 112, 33, 23)
+            y_c1 = 560 + max(16, (144 - len(cap_lines) * step_cap1) // 2)
+            for cl in cap_lines:
+                d1.text((1124, y_c1), cl, fill=(254, 240, 138, 255), font=f_cap1)
+                y_c1 += step_cap1
+            d1.text(
+                (1102, 768),
+                "★ Spot ONE visual invariant—zero messy algebra!" if is_en else "★ 복잡한 식 대신 숨은 보조선·불변량을 찾아보세요!",
+                fill=(125, 211, 252, 255),
+                font=vmaker.get_font_for_lang(lang_code, 27 if is_en else 28, bold=True),
             )
-            df.text((76, 44), hdr, fill=(125, 211, 252), font=vmaker.get_font_for_lang(lang_code, 31, bold=True))
 
-            sc = min(1740 / s_raw.width, 880 / s_raw.height)
-            nw, nh = int(s_raw.width * sc), int(s_raw.height * sc)
-            ox, oy = (1920 - nw) // 2, 124 + (920 - nh) // 2
-            df.rounded_rectangle((ox - 8, oy - 8, ox + nw + 8, oy + nh + 8), radius=16, fill=(255, 255, 255), outline=(56, 189, 248), width=3)
-            resized_pdf = s_raw.resize((nw, nh), Image.Resampling.LANCZOS)
-            frame.paste(resized_pdf, (ox, oy))
+            act1_mp3 = tmp_dir / "long_act1.mp3"
+            act1_seg = tmp_dir / "long_act1.mp4"
+            vmaker.synthesize_tts_mp3_sync(bp["act1_en"] if is_en else bp["act1_ko"], voice_name, act1_mp3, rate="+8%")
+            _encode_cinematic_art_card(art_16x9, hud1, act1_mp3, act1_seg, ffmpeg_exe, ffprobe_exe, 1920, 1080, flow_clip_mp4=flow_clip, target_fps=seg_fps)
+            long_segs.append(act1_seg)
 
-            # Rule 43: 원본 잉크에서 9px 이격된 무가림 메이플 가상 지휘봉 포인팅
-            try:
-                vmaker.draw_virtual_teacher_baton(frame, resized_pdf, ox, oy, nw, nh, bbox_norm, stage=2 if idx_s % 2 == 1 else 3)
-            except Exception:
-                pass
+            # --- Act 2: min7014.github.io 오리지널 원문 PDF + Rule 43 메이플 가상 지휘봉 ---
+            prev_slide_raw = None
+            for idx_s, p_idx in enumerate(mid_indices, 1):
+                p_info = pages[p_idx]
+                doc_p = min(len(doc) - 1, max(0, int(p_info.get("page", p_idx + 1)) - 1))
+                pix = doc[doc_p].get_pixmap(dpi=240)
+                s_raw = vmaker._mask_pdf_bottom_author_bar(Image.frombytes("RGB", [pix.width, pix.height], pix.samples))
+                bbox_norm = _compute_normalized_diff_bbox(prev_slide_raw, s_raw)
+                prev_slide_raw = s_raw
 
-            raw_n = (p_info.get("narrations") or {}).get(lang_code) or p_info.get("explanation_text") or ""
-            raw_n = re.sub(r"안녕하세요[^.?!]*[.?!]\s*", "", raw_n).strip()
-            if not raw_n:
-                raw_n = "Observe how the geometric relationship locks the equal quantities into place." if is_en else "보조선과 대칭 구조에 의해 핵심 성질이 눈앞에서 명확히 드러납니다."
-            s_mp3 = tmp_dir / f"long_step_{idx_s:02d}.mp3"
-            s_mp4 = tmp_dir / f"long_step_{idx_s:02d}.mp4"
-            vmaker.synthesize_tts_mp3_sync(raw_n, voice_name, s_mp3, rate="+8%")
-            _encode_still_segment(frame, s_mp3, s_mp4, ffmpeg_exe, ffprobe_exe, target_fps=seg_fps)
-            long_segs.append(s_mp4)
+                frame = Image.new("RGB", (1920, 1080), (10, 16, 34))
+                df = ImageDraw.Draw(frame)
+                df.rounded_rectangle((48, 24, 1872, 104), radius=16, fill=(15, 23, 42), outline=(2, 132, 199), width=2)
+                hdr = (
+                    f"■ Original Visual Proof STEP {idx_s}/{len(mid_indices)} · min7014.github.io"
+                    if is_en
+                    else f"■ 오리지널 단계별 시각 증명 STEP {idx_s}/{len(mid_indices)} · min7014.github.io"
+                )
+                df.text((76, 44), hdr, fill=(125, 211, 252), font=vmaker.get_font_for_lang(lang_code, 31, bold=True))
 
-        # --- Act 3: 나노바나나 유레카 완결 + 5초 암산 정리 & 구독 유도 ---
-        hud3 = Image.new("RGBA", (1920, 1080), (0, 0, 0, 0))
-        d3 = ImageDraw.Draw(hud3)
-        for x in range(940, 1920):
-            a = int(min(232, max(0, (x - 940) / 170.0 * 226)))
-            d3.line([(x, 0), (x, 1080)], fill=(8, 22, 36, a), width=1)
-        d3.rounded_rectangle((52, 38, 1868, 138), radius=20, fill=(5, 150, 105, 238), outline=(250, 204, 21, 255), width=3)
-        d3.text(
-            (84, 64),
-            "★ EUREKA! REAL-WORLD MYSTERY SOLVED IN SECONDS!" if is_en else "★ 유레카! 보조선 원리로 실생활 기하 미스터리 완벽 해체!",
-            fill=(255, 255, 255, 255),
-            font=vmaker.get_font_for_lang(lang_code, 36, bold=True),
-        )
-        d3.rounded_rectangle((1040, 196, 1856, 896), radius=26, fill=(15, 23, 42, 236), outline=(16, 185, 129, 255), width=4)
-        ans_lines, f_ans, step_ans = _wrap_fit_lines(d3, bp["answer_label_en"] if is_en else bp["answer_label_ko"], 728, 360, 38, 25)
-        ya = 236
-        for line in ans_lines:
-            d3.text((1084, ya), line, fill=(254, 240, 138, 255), font=f_ans)
-            ya += step_ans
-        d3.rounded_rectangle((1080, 598, 1820, 836), radius=20, fill=(2, 132, 199, 240), outline=(255, 255, 255, 255), width=3)
-        d3.text(
-            (1112, 646),
-            "▶ Subscribe to @min7014_ai Right Now!" if is_en else "▶ 지금 바로 @min7014_ai [구독] 누르기!",
-            fill=(255, 255, 255, 255),
-            font=vmaker.get_font_for_lang(lang_code, 34, bold=True),
-        )
-        d3.text(
-            (1112, 724),
-            "20-Year Original Visual Proofs · Daily Intuition!" if is_en else "20년 연구 오리지널 시각 증명 · 매일 새로운 수학 통찰!",
-            fill=(254, 240, 138, 255),
-            font=vmaker.get_font_for_lang(lang_code, 26, bold=True),
-        )
+                sc = min(1740 / s_raw.width, 880 / s_raw.height)
+                nw, nh = int(s_raw.width * sc), int(s_raw.height * sc)
+                ox, oy = (1920 - nw) // 2, 124 + (920 - nh) // 2
+                df.rounded_rectangle((ox - 8, oy - 8, ox + nw + 8, oy + nh + 8), radius=16, fill=(255, 255, 255), outline=(56, 189, 248), width=3)
+                resized_pdf = s_raw.resize((nw, nh), Image.Resampling.LANCZOS)
+                frame.paste(resized_pdf, (ox, oy))
 
-        act3_mp3 = tmp_dir / "long_act3.mp3"
-        act3_seg = tmp_dir / "long_act3.mp4"
-        vmaker.synthesize_tts_mp3_sync(bp["act3_en"] if is_en else bp["act3_ko"], voice_name, act3_mp3, rate="+8%")
-        _encode_cinematic_art_card(art_16x9, hud3, act3_mp3, act3_seg, ffmpeg_exe, ffprobe_exe, 1920, 1080, flow_clip_mp4=flow_clip, target_fps=seg_fps)
-        long_segs.append(act3_seg)
+                # Rule 43: 원본 잉크에서 9px 이격된 무가림 메이플 가상 지휘봉 포인팅
+                try:
+                    vmaker.draw_virtual_teacher_baton(frame, resized_pdf, ox, oy, nw, nh, bbox_norm, stage=2 if idx_s % 2 == 1 else 3)
+                except Exception:
+                    pass
 
-        concat_long = tmp_dir / "concat_long.txt"
-        concat_long.write_text("\n".join(f"file '{p.as_posix()}'" for p in long_segs), encoding="utf-8")
-        raw_long = tmp_dir / "raw_long.mp4"
-        subprocess.run([ffmpeg_exe, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_long), "-c", "copy", str(raw_long)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        _mix_ambient_bgm(raw_long, long_mp4, ffmpeg_exe)
-        long_dur = vmaker.get_media_duration_seconds(long_mp4, ffprobe_exe)
+                raw_n = (p_info.get("narrations") or {}).get(lang_code) or p_info.get("explanation_text") or ""
+                raw_n = re.sub(r"안녕하세요[^.?!]*[.?!]\s*", "", raw_n).strip()
+                if not raw_n:
+                    raw_n = "Observe how the geometric relationship locks the equal quantities into place." if is_en else "보조선과 대칭 구조에 의해 핵심 성질이 눈앞에서 명확히 드러납니다."
+                s_mp3 = tmp_dir / f"long_step_{idx_s:02d}.mp3"
+                s_mp4 = tmp_dir / f"long_step_{idx_s:02d}.mp4"
+                vmaker.synthesize_tts_mp3_sync(raw_n, voice_name, s_mp3, rate="+8%")
+                _encode_still_segment(frame, s_mp3, s_mp4, ffmpeg_exe, ffprobe_exe, target_fps=seg_fps)
+                long_segs.append(s_mp4)
+
+            # --- Act 3: 나노바나나 유레카 완결 + 5초 암산 정리 & 구독 유도 ---
+            hud3 = Image.new("RGBA", (1920, 1080), (0, 0, 0, 0))
+            d3 = ImageDraw.Draw(hud3)
+            for x in range(940, 1920):
+                a = int(min(232, max(0, (x - 940) / 170.0 * 226)))
+                d3.line([(x, 0), (x, 1080)], fill=(8, 22, 36, a), width=1)
+            d3.rounded_rectangle((52, 38, 1868, 138), radius=20, fill=(5, 150, 105, 238), outline=(250, 204, 21, 255), width=3)
+            d3.text(
+                (84, 64),
+                "★ EUREKA! REAL-WORLD MYSTERY SOLVED IN SECONDS!" if is_en else "★ 유레카! 보조선 원리로 실생활 기하 미스터리 완벽 해체!",
+                fill=(255, 255, 255, 255),
+                font=vmaker.get_font_for_lang(lang_code, 36, bold=True),
+            )
+            d3.rounded_rectangle((1040, 196, 1856, 896), radius=26, fill=(15, 23, 42, 236), outline=(16, 185, 129, 255), width=4)
+            ans_lines, f_ans, step_ans = _wrap_fit_lines(d3, bp["answer_label_en"] if is_en else bp["answer_label_ko"], 728, 360, 38, 25)
+            ya = 236
+            for line in ans_lines:
+                d3.text((1084, ya), line, fill=(254, 240, 138, 255), font=f_ans)
+                ya += step_ans
+            d3.rounded_rectangle((1080, 598, 1820, 836), radius=20, fill=(2, 132, 199, 240), outline=(255, 255, 255, 255), width=3)
+            d3.text(
+                (1112, 646),
+                "▶ Subscribe to @min7014_ai Right Now!" if is_en else "▶ 지금 바로 @min7014_ai [구독] 누르기!",
+                fill=(255, 255, 255, 255),
+                font=vmaker.get_font_for_lang(lang_code, 34, bold=True),
+            )
+            d3.text(
+                (1112, 724),
+                "20-Year Original Visual Proofs · Daily Intuition!" if is_en else "20년 연구 오리지널 시각 증명 · 매일 새로운 수학 통찰!",
+                fill=(254, 240, 138, 255),
+                font=vmaker.get_font_for_lang(lang_code, 26, bold=True),
+            )
+
+            act3_mp3 = tmp_dir / "long_act3.mp3"
+            act3_seg = tmp_dir / "long_act3.mp4"
+            vmaker.synthesize_tts_mp3_sync(bp["act3_en"] if is_en else bp["act3_ko"], voice_name, act3_mp3, rate="+8%")
+            _encode_cinematic_art_card(art_16x9, hud3, act3_mp3, act3_seg, ffmpeg_exe, ffprobe_exe, 1920, 1080, flow_clip_mp4=flow_clip, target_fps=seg_fps)
+            long_segs.append(act3_seg)
+
+            concat_long = tmp_dir / "concat_long.txt"
+            concat_long.write_text("\n".join(f"file '{p.as_posix()}'" for p in long_segs), encoding="utf-8")
+            raw_long = tmp_dir / "raw_long.mp4"
+            subprocess.run([ffmpeg_exe, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_long), "-c", "copy", str(raw_long)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            _mix_ambient_bgm(raw_long, long_mp4, ffmpeg_exe)
+            long_dur = vmaker.get_media_duration_seconds(long_mp4, ffprobe_exe)
 
         # ==================== B. 1080x1920 9:16 스와이프 방어 Q-#Shorts ====================
         sh_segs = []
@@ -748,7 +755,7 @@ def render_nano_banana_bundle(bp: dict, lang_code: str = "ko") -> dict:
         )
         sh1_mp3 = tmp_dir / "sh1.mp3"
         sh1_seg = tmp_dir / "sh1.mp4"
-        vmaker.synthesize_tts_mp3_sync(bp["act1_en"] if is_en else bp["act1_ko"], voice_name, sh1_mp3, rate="+18%")
+        vmaker.synthesize_tts_mp3_sync(bp["act1_en"] if is_en else bp["act1_ko"], voice_name, sh1_mp3, rate="+8%")
         _encode_cinematic_art_card(s1_bg, s1_hud, sh1_mp3, sh1_seg, ffmpeg_exe, ffprobe_exe, 1080, 1920, flow_clip_mp4=flow_clip, target_fps=seg_fps)
         sh_segs.append(sh1_seg)
 
@@ -773,7 +780,9 @@ def render_nano_banana_bundle(bp: dict, lang_code: str = "ko") -> dict:
             sc_v.paste(sl_img.resize((kw, kh), Image.Resampling.LANCZOS), (kx, ky))
 
             p_match = pages[min(len(pages) - 1, dp_i)]
-            clue_txt = ((p_match.get("narrations") or {}).get(lang_code) or p_match.get("explanation_text") or "").strip()
+            clue_txt = ((p_match.get("narrations") or {}).get(lang_code) or ("" if is_en else p_match.get("explanation_text")) or "").strip()
+            if is_en and re.search(r"[가-힣]", clue_txt):
+                clue_txt = ""
             sents = [x.strip() for x in re.split(r"(?<=[.?!])\s+", clue_txt) if x.strip() and "안녕하세요" not in x]
             short_clue = sents[-1] if sents else ("One auxiliary line reveals the invariant immediately!" if is_en else "보조선 한 줄이 숨어 있던 기하학적 불변량을 깨웁니다!")
             if len(short_clue) > (120 if is_en else 68):
@@ -784,7 +793,7 @@ def render_nano_banana_bundle(bp: dict, lang_code: str = "ko") -> dict:
 
             sh_m_mp3 = tmp_dir / f"sh_{si}.mp3"
             sh_m_seg = tmp_dir / f"sh_{si}.mp4"
-            vmaker.synthesize_tts_mp3_sync(short_clue, voice_name, sh_m_mp3, rate="+18%")
+            vmaker.synthesize_tts_mp3_sync(short_clue, voice_name, sh_m_mp3, rate="+8%")
             _encode_still_segment(sc_v, sh_m_mp3, sh_m_seg, ffmpeg_exe, ffprobe_exe, target_fps=seg_fps)
             sh_segs.append(sh_m_seg)
 
@@ -805,7 +814,7 @@ def render_nano_banana_bundle(bp: dict, lang_code: str = "ko") -> dict:
             else bp.get("short_act4_ko")
             or f"{bp['act3_ko']} 잠깐, 그런데 도형이 극단적으로 기울어져도 왜 예외 없이 똑같이 성립할까요? 바로 아래 관련 동영상 본편을 눌러 전체 단계별 시각 증명을 확인해 보세요!"
         )
-        vmaker.synthesize_tts_mp3_sync(sh4_script, voice_name, sh4_mp3, rate="+18%")
+        vmaker.synthesize_tts_mp3_sync(sh4_script, voice_name, sh4_mp3, rate="+8%")
         _encode_cinematic_art_card(s4_bg, s4_hud, sh4_mp3, sh4_seg, ffmpeg_exe, ffprobe_exe, 1080, 1920, flow_clip_mp4=flow_clip, target_fps=seg_fps)
         sh_segs.append(sh4_seg)
 
@@ -815,22 +824,6 @@ def render_nano_banana_bundle(bp: dict, lang_code: str = "ko") -> dict:
         subprocess.run([ffmpeg_exe, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_sh), "-c", "copy", str(raw_sh)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         _mix_ambient_bgm(raw_sh, short_mp4, ffmpeg_exe)
         short_dur = vmaker.get_media_duration_seconds(short_mp4, ffprobe_exe)
-        if short_dur >= 46.0:
-            spd = min(1.85, round(short_dur / 39.5, 3))
-            fast_sh = tmp_dir / "fast_sh.mp4"
-            subprocess.run(
-                [
-                    ffmpeg_exe, "-y", "-i", str(short_mp4),
-                    "-filter_complex", f"[0:v]setpts=PTS/{spd}[v];[0:a]atempo={spd}[a]",
-                    "-map", "[v]", "-map", "[a]",
-                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "19", "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-                    str(fast_sh),
-                ],
-                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            shutil.copy2(fast_sh, short_mp4)
-            short_dur = vmaker.get_media_duration_seconds(short_mp4, ffprobe_exe)
 
         sdoc.setdefault("nano_banana_packages", {})[lang_code] = {
             "long_mp4": str(long_mp4.relative_to(ROOT_DIR)).replace("\\", "/"),
@@ -838,6 +831,8 @@ def render_nano_banana_bundle(bp: dict, lang_code: str = "ko") -> dict:
             "long_duration_sec": round(long_dur, 2),
             "short_mp4": str(short_mp4.relative_to(ROOT_DIR)).replace("\\", "/"),
             "short_duration_sec": round(short_dur, 2),
+            "short_speech_rate": "+8%",
+            "short_atempo_speedup": False,
             "title": bp["title_en"] if is_en else bp["title_ko"],
             "short_title": bp["short_title_en"] if is_en else bp["short_title_ko"],
             "comment_quiz": bp["comment_quiz_en"] if is_en else bp["comment_quiz_ko"],

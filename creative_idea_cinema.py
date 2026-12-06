@@ -3394,7 +3394,7 @@ def render_creative_idea_short_vertical(slug_key: str = "math20250130001", lang_
             mp3_p = tmp_dir / f"ishort_{idx:02d}.mp3"
             seg_p = tmp_dir / f"ishort_{idx:02d}.mp4"
             tts_short_narr = clean_english_math_for_tts(short_narr) if lang_code == "en" else short_narr
-            comm = edge_tts.Communicate(tts_short_narr, voice_name, rate="+22%")
+            comm = edge_tts.Communicate(tts_short_narr, voice_name, rate="+8%")
             asyncio.run(comm.save(str(mp3_p)))
             seg_dur = max(2.5, vmaker.get_media_duration_seconds(mp3_p, ffprobe_exe))
 
@@ -3502,22 +3502,6 @@ def render_creative_idea_short_vertical(slug_key: str = "math20250130001", lang_
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         dur = vmaker.get_media_duration_seconds(out_short, ffprobe_exe)
-        if dur >= 48.5:
-            speed_factor = round((dur / 43.5), 3)
-            trimmed = tmp_dir / f"{slug_key}_short_idea_{lang_code}_fast.mp4"
-            subprocess.run(
-                [
-                    ffmpeg_exe, "-y", "-i", str(out_short),
-                    "-filter_complex", f"[0:v]setpts=PTS/{speed_factor}[v];[0:a]atempo={min(2.0, speed_factor)}[a]",
-                    "-map", "[v]", "-map", "[a]",
-                    "-c:v", "libx264", "-profile:v", "high", "-crf", "18", "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-                    str(trimmed),
-                ],
-                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            shutil.copyfile(trimmed, out_short)
-            dur = vmaker.get_media_duration_seconds(out_short, ffprobe_exe)
 
         ishort_title = build_viral_curiosity_youtube_title(clean_title, archetype, lang_code=lang_code, is_short=True)
 
@@ -3528,6 +3512,8 @@ def render_creative_idea_short_vertical(slug_key: str = "math20250130001", lang_
             "duration_sec": round(dur, 2),
             "aspect_ratio": "9:16 (1080x1920)",
             "edition_mode": "v2.0 Pure Procedural Neon-Bloom Shorts (Zero PDF Screenshots)",
+            "speech_rate": "+8%",
+            "atempo_speedup": False,
             "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "needs_youtube_upload": True,
         }

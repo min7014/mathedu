@@ -666,7 +666,7 @@ def render_shorts_bridge_video(out_short_mp4: Path) -> float:
             idx = sc["idx"]
             mp3_p = tmp_dir / f"bshort_{idx:02d}.mp3"
             seg_p = tmp_dir / f"bshort_{idx:02d}.mp4"
-            comm = edge_tts.Communicate(sc["tts_narration"], voice_name, rate="+18%")
+            comm = edge_tts.Communicate(sc["tts_narration"], voice_name, rate="+8%")
             asyncio.run(comm.save(str(mp3_p)))
             seg_dur = max(3.0, vmaker.get_media_duration_seconds(mp3_p, ffprobe_exe))
 
