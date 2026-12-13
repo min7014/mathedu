@@ -356,6 +356,29 @@ def get_ranked_issue_insight_blueprints(max_dynamic: int = 80) -> list[dict]:
             cands.append((-(kw_hits * 2.0 + boost), abs(len(pages) - 12), sp.stem, sdoc))
 
         cands.sort(key=lambda x: (x[0], x[1], x[2]))
+        used_t_ko = {b["title_ko"].strip().lower() for b in result}
+        used_t_en = {b["title_en"].strip().lower() for b in result}
+        used_sh_ko = {b["short_title_ko"].strip().lower() for b in result}
+        used_sh_en = {b["short_title_en"].strip().lower() for b in result}
+
+        def _make_ii_ko(kc: str) -> tuple[str, str]:
+            kc_fit = kc
+            t_k = f"🧭 공식만 외우는 수학은 왜 무너질까? 수학교육의 눈으로 다시 보는 {kc_fit} | 단계별 시각적 증명"
+            if len(t_k) > 98:
+                kc_fit = vm._smart_concise_topic_title(kc, max_len=24, lang="ko")
+                t_k = f"🧭 공식만 외우는 수학은 왜 무너질까? 수학교육의 눈으로 다시 보는 {kc_fit} | 단계별 시각적 증명"
+            s_k = f"❓ 공식 암기 없이 '{kc_fit}'의 진짜 이유가 한눈에 보이시나요? #Shorts"
+            return vm.sanitize_youtube_title(t_k), vm.sanitize_youtube_title(s_k)
+
+        def _make_ii_en(ec: str) -> tuple[str, str]:
+            ec_fit = ec
+            t_e = f"🧭 Why Rote Formulas Fail: Rediscovering {ec_fit} Visually | Math Education Insight"
+            if len(t_e) > 98:
+                ec_fit = vm._smart_concise_topic_title(ec, max_len=32, lang="en")
+                t_e = f"🧭 Why Rote Formulas Fail: Rediscovering {ec_fit} Visually | Math Education Insight"
+            s_e = f"❓ Beyond Formulas: Can You See WHY {ec_fit} Must Be True? #Shorts"
+            return vm.sanitize_youtube_title(t_e), vm.sanitize_youtube_title(s_e)
+
         for _, _, slug, sdoc in cands[:max_dynamic]:
             ko_t, en_t = vm.split_bilingual_title(sdoc.get("title", ""))
             ko_c = vm._smart_concise_topic_title(vm.latex_to_unicode_title(ko_t).strip(), max_len=26, lang="ko")
@@ -364,6 +387,39 @@ def get_ranked_issue_insight_blueprints(max_dynamic: int = 80) -> list[dict]:
                 max_len=38,
                 lang="en",
             )
+            title_ko, short_title_ko = _make_ii_ko(ko_c)
+            if title_ko.lower() in used_t_ko or short_title_ko.lower() in used_sh_ko:
+                cand_ko = f"{ko_c} ({slug[:4]})"
+                title_ko, short_title_ko = _make_ii_ko(cand_ko)
+                if title_ko.lower() in used_t_ko or short_title_ko.lower() in used_sh_ko:
+                    part_n = 2
+                    while True:
+                        cand_ko = f"{ko_c} ({slug[:4]}·{part_n}편)"
+                        title_ko, short_title_ko = _make_ii_ko(cand_ko)
+                        if title_ko.lower() not in used_t_ko and short_title_ko.lower() not in used_sh_ko:
+                            break
+                        part_n += 1
+                ko_c = cand_ko
+
+            title_en, short_title_en = _make_ii_en(en_c)
+            if title_en.lower() in used_t_en or short_title_en.lower() in used_sh_en:
+                cand_en = f"{en_c} ({slug[:4]})"
+                title_en, short_title_en = _make_ii_en(cand_en)
+                if title_en.lower() in used_t_en or short_title_en.lower() in used_sh_en:
+                    part_n = 2
+                    while True:
+                        cand_en = f"{en_c} ({slug[:4]} Part {part_n})"
+                        title_en, short_title_en = _make_ii_en(cand_en)
+                        if title_en.lower() not in used_t_en and short_title_en.lower() not in used_sh_en:
+                            break
+                        part_n += 1
+                en_c = cand_en
+
+            used_t_ko.add(title_ko.lower())
+            used_t_en.add(title_en.lower())
+            used_sh_ko.add(short_title_ko.lower())
+            used_sh_en.add(short_title_en.lower())
+
             result.append(
                 {
                     "slug": slug,
@@ -375,10 +431,10 @@ def get_ranked_issue_insight_blueprints(max_dynamic: int = 80) -> list[dict]:
                     "old_view_en": f"Rote View: Memorizing the final statement of '{en_c}' without structural proof",
                     "new_insight_ko": f"차별화된 수학교육 시각: 보조선과 단계별 시각 구조로 '{ko_c}'이 왜 성립할 수밖에 없는지 스스로 재발명!",
                     "new_insight_en": f"Math-Ed Insight: Step-by-step visual structure reveals WHY '{en_c}' is inevitable!",
-                    "title_ko": f"🧭 공식만 외우는 수학은 왜 무너질까? 수학교육의 눈으로 다시 보는 {ko_c} | 단계별 시각적 증명",
-                    "title_en": f"🧭 Why Rote Formulas Fail: Rediscovering {en_c} Visually | Math Education Insight",
-                    "short_title_ko": f"❓ 공식 암기 없이 '{ko_c}'의 진짜 이유가 한눈에 보이시나요? #Shorts",
-                    "short_title_en": f"❓ Beyond Formulas: Can You See WHY {en_c} Must Be True? #Shorts",
+                    "title_ko": title_ko,
+                    "title_en": title_en,
+                    "short_title_ko": short_title_ko,
+                    "short_title_en": short_title_en,
                     "act1_ko": f"오늘날 수학교육 현장에서 가장 중요하게 떠오른 화두는 결과 공식 암기가 아니라 개념의 탄생 과정을 스스로 재발명하는 힘입니다. 많은 학생이 {ko_c}을 결과 공식으로만 외우고 넘어가지만, 도형과 식의 연결 구조를 눈으로 확인하면 전혀 새로운 수학적 시야가 열립니다!",
                     "act1_en": f"One of the biggest questions in modern mathematics education is how to move students from fragile formula memorization to genuine conceptual discovery. Instead of treating {en_c} as a rule to memorize, let us trace step by step why it must hold!",
                     "act3_ko": f"공식을 수동적으로 암기할 때와 그 필연적 구조를 눈으로 재발명할 때 학생의 수학적 자존감과 응용력은 완전히 달라집니다. {ko_c}을 꿰뚫는 차별화된 수학교육 통찰, 지금 채널 구독으로 매일 만나 보세요!",
@@ -1021,8 +1077,8 @@ def render_issue_insight_bundle(bp: dict, lang_code: str = "ko", short_only: boo
             "what_if_transfer": act_bp["what_if_en"] if is_en else act_bp["what_if_ko"],
             "chapters_text": "\n".join(chapter_lines),
             "active_thinking_v1": True,
-            "title": bp["title_en"] if is_en else bp["title_ko"],
-            "short_title": bp["short_title_en"] if is_en else bp["short_title_ko"],
+            "title": vmaker.sanitize_youtube_title(bp["title_en"] if is_en else bp["title_ko"]),
+            "short_title": vmaker.sanitize_youtube_title(bp["short_title_en"] if is_en else bp["short_title_ko"]),
             "comment_quiz": bp["comment_quiz_en"] if is_en else bp["comment_quiz_ko"],
             "updated_at": datetime.datetime.now().isoformat(timespec="seconds"),
         }

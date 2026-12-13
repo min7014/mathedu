@@ -959,8 +959,8 @@ def render_exam_hybrid_bundle(bp: dict, lang_code: str = "ko", short_only: bool 
             "short_duration_sec": round(short_dur, 2),
             "short_speech_rate": "+8%",
             "short_atempo_speedup": False,
-            "title": bp["title_en"] if is_en else bp["title_ko"],
-            "short_title": bp["short_title_en"] if is_en else bp["short_title_ko"],
+            "title": vmaker.sanitize_youtube_title(bp["title_en"] if is_en else bp["title_ko"]),
+            "short_title": vmaker.sanitize_youtube_title(bp["short_title_en"] if is_en else bp["short_title_ko"]),
             "comment_quiz": bp["comment_quiz_en"] if is_en else bp["comment_quiz_ko"],
             "updated_at": datetime.now().isoformat(timespec="seconds"),
         }
@@ -1011,14 +1011,22 @@ def get_all_ranked_exam_blueprints(max_dynamic: int = 120) -> list[dict]:
         used_sh_en = {b["short_title_en"].strip().lower() for b in result}
 
         def _make_ko_titles(kc: str) -> tuple[str, str]:
-            t_k = f"✨ 공식 너머의 필연성! 보조선과 대칭으로 읽는 기하 직관 | {kc} 시각적 증명"
-            s_k = f"❓ 공식 없이 눈으로 보이시나요? {kc} 시각적 통찰! #Shorts"
-            return t_k[:100].strip(), s_k[:100].strip()
+            kc_fit = kc
+            t_k = f"✨ 공식 너머의 필연성! 보조선과 대칭으로 읽는 기하 직관 | {kc_fit} 시각적 증명"
+            if len(t_k) > 98:
+                kc_fit = vm._smart_concise_topic_title(kc, max_len=28, lang="ko")
+                t_k = f"✨ 공식 너머의 필연성! 보조선과 대칭으로 읽는 기하 직관 | {kc_fit} 시각적 증명"
+            s_k = f"❓ 공식 없이 눈으로 보이시나요? {kc_fit} 시각적 통찰! #Shorts"
+            return vm.sanitize_youtube_title(t_k), vm.sanitize_youtube_title(s_k)
 
         def _make_en_titles(ec: str) -> tuple[str, str]:
-            t_e = f"✨ Beyond Rote Formulas—See Why It Must Hold | {ec} Visual Proof"
-            s_e = f"❓ Can You Spot Why {ec} Works Visually? #Shorts"
-            return t_e[:100].strip(), s_e[:100].strip()
+            ec_fit = ec
+            t_e = f"✨ Beyond Rote Formulas—See Why It Must Hold | {ec_fit} Visual Proof"
+            if len(t_e) > 98:
+                ec_fit = vm._smart_concise_topic_title(ec, max_len=35, lang="en")
+                t_e = f"✨ Beyond Rote Formulas—See Why It Must Hold | {ec_fit} Visual Proof"
+            s_e = f"❓ Can You Spot Why {ec_fit} Works Visually? #Shorts"
+            return vm.sanitize_youtube_title(t_e), vm.sanitize_youtube_title(s_e)
 
         for _, _, slug, sdoc in dyn_cands[:max_dynamic]:
             raw_full = str(sdoc.get("title") or "")
