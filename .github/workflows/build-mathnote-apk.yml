@@ -1,0 +1,47 @@
+name: Build MathNote Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'mathnote/frontend/**'
+      - '.github/workflows/build-mathnote-apk.yml'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build MathNote Web Bundle
+        working-directory: mathnote/frontend
+        run: |
+          npm ci || npm install
+          npm run build
+
+      - name: Setup Capacitor Android & Build APK
+        working-directory: mathnote/frontend
+        run: |
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "수학노트" "io.github.min7014.mathnote" --web-dir dist || true
+          npx cap add android || true
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload MathNote APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mathnote-debug-apk
+          path: mathnote/frontend/android/app/build/outputs/apk/debug/app-debug.apk
