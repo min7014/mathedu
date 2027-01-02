@@ -84,19 +84,24 @@ function solveQuadraticEquation(line: string): string | null {
 
   const D = b * b - 4 * a * c
   const fmt = (n: number) => String(Math.round(n * 10000) / 10000)
+  const vx = -b / (2 * a)
+  const vy = a * vx * vx + b * vx + c
+  const shape = a > 0 ? '아래로 볼록' : '위로 볼록'
+  const funcIntro = `이차함수 y=${fmt(a)}x²${b >= 0 ? '+' : ''}${fmt(b)}x${c >= 0 ? '+' : ''}${fmt(c)} (${shape}, 꼭짓점 (${fmt(vx)}, ${fmt(vy)}))`
+
   if (D > 1e-12) {
     const r1 = (-b + Math.sqrt(D)) / (2 * a)
     const r2 = (-b - Math.sqrt(D)) / (2 * a)
-    return `이차방정식 해: x = ${fmt(r1)} 또는 x = ${fmt(r2)} (판별식 D = ${fmt(D)} > 0)`
+    return `해: x = ${fmt(r1)}, ${fmt(r2)} (D=${fmt(D)}>0) | ${funcIntro} 그래프가 x축과 두 점(${fmt(r1)}, ${fmt(r2)})에서 만납니다.`
   } else if (Math.abs(D) <= 1e-12) {
     const r = -b / (2 * a)
-    return `이차방정식 중근: x = ${fmt(r)} (판별식 D = 0)`
+    return `중근: x = ${fmt(r)} (D=0) | ${funcIntro} 그래프가 x축에 한 점(${fmt(r)}, 0)에서 접합니다.`
   } else {
     const real = -b / (2 * a)
     const imag = Math.sqrt(-D) / Math.abs(2 * a)
     const realStr = Math.abs(real) < 1e-12 ? '' : `${fmt(real)} `
     const sign = realStr ? '± ' : '±'
-    return `이차방정식 허근: x = ${realStr}${sign}${fmt(imag)}i (판별식 D = ${fmt(D)} < 0)`
+    return `허근: x = ${realStr}${sign}${fmt(imag)}i (D=${fmt(D)}<0) | ${funcIntro} 그래프가 x축과 만나지 않아 실근이 없습니다.`
   }
 }
 
@@ -777,7 +782,7 @@ export function App() {
       <header className="topbar">
         <div className="brand-wrap">
           <span className="brand-icon">▤</span>
-          <span className="brand">수학노트 202701021017</span>
+          <span className="brand">수학노트 202701021018</span>
           {aiStatus !== 'idle' && (
             <span
               className="save-indicator"
