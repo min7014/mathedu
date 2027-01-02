@@ -129,6 +129,86 @@ function solveQuadraticEquation(line: string): { hint: string; quad: QuadGraphDa
   }
 }
 
+function analyzeDrawnShapes(strokes: Stroke[]): LineHint[] {
+  const hints: LineHint[] = []
+  for (const s of strokes) {
+    const pts = s.points
+    if (pts.length < 6) continue
+
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+    let pathLen = 0
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i]
+      if (p.x < minX) minX = p.x
+      if (p.x > maxX) maxX = p.x
+      if (p.y < minY) minY = p.y
+      if (p.y > maxY) maxY = p.y
+      if (i > 0) {
+        pathLen += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y)
+      }
+    }
+    const w = maxX - minX
+    const h = maxY - minY
+    if (Math.max(w, h) < 25 || pathLen < 30) continue
+
+    const lineIndex = Math.max(0, Math.floor(minY / LINE_HEIGHT))
+    const startEndDist = Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y)
+
+    // 1. Straight line
+    if (startEndDist / pathLen > 0.92) {
+      const dx = pts[pts.length - 1].x - pts[0].x
+      const dy = pts[pts.length - 1].y - pts[0].y
+      const slopeDesc =
+        Math.abs(dy) < 12 ? '수평선(상수함수 y=k 형태)' :
+        Math.abs(dx) < 12 ? '수직선(x=k 형태)' :
+        (dy / dx < 0 ? '우상향 직선(기울기 > 0)' : '우하향 직선(기울기 < 0)')
+      hints.push({
+        lineIndex,
+        status: 'question',
+        hint: `도형 인식: ${slopeDesc}이 그려졌습니다. 일차함수 y = ax + b의 기울기(a)와 y절편(b)을 생각해 보세요.`,
+      })
+      continue
+    }
+
+    // 2. Closed circle / ellipse
+    if (startEndDist < Math.max(w, h) * 0.35 && w > 25 && h > 25) {
+      const cx = (minX + maxX) / 2
+      const cy = (minY + maxY) / 2
+      const radii = pts.map((p) => Math.hypot(p.x - cx, p.y - cy))
+      const avgR = radii.reduce((a, b) => a + b, 0) / radii.length
+      const variance = radii.reduce((a, r) => a + Math.abs(r - avgR), 0) / radii.length
+      if (variance / avgR < 0.25) {
+        hints.push({
+          lineIndex,
+          status: 'question',
+          hint: '도형 인식: 원이 그려졌습니다. 원의 방정식 (x - a)² + (y - b)² = r²에서 중심과 반지름을 확인해 보세요.',
+        })
+        continue
+      }
+    }
+
+    // 3. Parabola-like curve (U or inverted U)
+    if (w > 30 && h > 20) {
+      const midY = pts[Math.floor(pts.length / 2)].y
+      const endAvgY = (pts[0].y + pts[pts.length - 1].y) / 2
+      if (midY - endAvgY > h * 0.45) {
+        hints.push({
+          lineIndex,
+          status: 'question',
+          hint: '그래프 인식: 아래로 볼록한 포물선(a > 0) 형태입니다. 이차함수 y = ax² + bx + c의 최솟값은 꼭짓점에 있습니다.',
+        })
+      } else if (endAvgY - midY > h * 0.45) {
+        hints.push({
+          lineIndex,
+          status: 'question',
+          hint: '그래프 인식: 위로 볼록한 포물선(a < 0) 형태입니다. 이차함수 y = ax² + bx + c의 최댓값은 꼭짓점에 있습니다.',
+        })
+      }
+    }
+  }
+  return hints
+}
+
 async function recognizeHandwriting(canvas: HTMLCanvasElement): Promise<string> {
   const off = document.createElement('canvas')
   off.width = canvas.width
@@ -591,7 +671,8 @@ export function App() {
         // fallback to direct AI API below
       }
       if (!geminiKey.trim()) {
-        const localHints = analyzeMathNoteLocally(effectiveContent)
+        const shapeHints = analyzeDrawnShapes(strokes)
+        const localHints = [...analyzeMathNoteLocally(effectiveContent), ...shapeHints]
         setHints(localHints)
         if (localHints.length > 0) setShowHintIcons(true)
         setAiStatus('ok')
@@ -605,7 +686,8 @@ export function App() {
         setAiStatus('ok')
         setAiStatusMsg(`연결됨(${nextHints.length})`)
       } catch {
-        const localHints = analyzeMathNoteLocally(effectiveContent)
+        const shapeHints = analyzeDrawnShapes(strokes)
+        const localHints = [...analyzeMathNoteLocally(effectiveContent), ...shapeHints]
         setHints(localHints)
         if (localHints.length > 0) setShowHintIcons(true)
         setAiStatus('ok')
@@ -838,7 +920,7 @@ export function App() {
       <header className="topbar">
         <div className="brand-wrap">
           <span className="brand-icon">▤</span>
-          <span className="brand">수학노트 202701021021</span>
+          <span className="brand">수학노트 202701021023</span>
           {aiStatus !== 'idle' && (
             <span
               className="save-indicator"
