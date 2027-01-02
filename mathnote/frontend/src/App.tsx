@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import Tesseract from 'tesseract.js'
 
 type Screen = 'write' | 'list'
 type ToolMode = 'text' | 'pen' | 'eraser'
@@ -126,6 +127,19 @@ function solveQuadraticEquation(line: string): { hint: string; quad: QuadGraphDa
       quad,
     }
   }
+}
+
+async function recognizeHandwriting(canvas: HTMLCanvasElement): Promise<string> {
+  const off = document.createElement('canvas')
+  off.width = canvas.width
+  off.height = canvas.height
+  const ctx = off.getContext('2d')
+  if (!ctx) return ''
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, off.width, off.height)
+  ctx.drawImage(canvas, 0, 0)
+  const { data } = await Tesseract.recognize(off, 'eng')
+  return (data?.text || '').trim()
 }
 
 function analyzeMathNoteLocally(content: string): LineHint[] {
@@ -530,7 +544,7 @@ export function App() {
   useEffect(() => {
     if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current)
     setOpenHintLine(null)
-    if (content.trim() === '') {
+    if (content.trim() === '' && strokes.length === 0) {
       setHints([])
       setAiStatus('idle')
       setAiStatusMsg('')
@@ -538,12 +552,31 @@ export function App() {
     }
     hintTimerRef.current = window.setTimeout(async () => {
       setAiStatus('analyzing')
-      setAiStatusMsg('분석중...')
+      setAiStatusMsg(strokes.length > 0 && content.trim() === '' ? '필기인식중...' : '분석중...')
+      let effectiveContent = content
+      if (strokes.length > 0 && canvasRef.current) {
+        try {
+          const ocrText = await recognizeHandwriting(canvasRef.current)
+          if (ocrText) {
+            effectiveContent = effectiveContent.trim()
+              ? `${effectiveContent}\n${ocrText}`
+              : ocrText
+          }
+        } catch {
+          // ignore OCR error and continue with typed content
+        }
+      }
+      if (!effectiveContent.trim()) {
+        setHints([])
+        setAiStatus('ok')
+        setAiStatusMsg('자체AI(0)')
+        return
+      }
       try {
         const res = await fetch('/api/ai-hints', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content }),
+          body: JSON.stringify({ content: effectiveContent }),
         })
         if (res.ok) {
           const data = await res.json()
@@ -558,7 +591,7 @@ export function App() {
         // fallback to direct AI API below
       }
       if (!geminiKey.trim()) {
-        const localHints = analyzeMathNoteLocally(content)
+        const localHints = analyzeMathNoteLocally(effectiveContent)
         setHints(localHints)
         if (localHints.length > 0) setShowHintIcons(true)
         setAiStatus('ok')
@@ -566,13 +599,13 @@ export function App() {
         return
       }
       try {
-        const nextHints = await fetchAiHints(content, geminiKey.trim())
+        const nextHints = await fetchAiHints(effectiveContent, geminiKey.trim())
         setHints(nextHints)
         if (nextHints.length > 0) setShowHintIcons(true)
         setAiStatus('ok')
         setAiStatusMsg(`연결됨(${nextHints.length})`)
       } catch {
-        const localHints = analyzeMathNoteLocally(content)
+        const localHints = analyzeMathNoteLocally(effectiveContent)
         setHints(localHints)
         if (localHints.length > 0) setShowHintIcons(true)
         setAiStatus('ok')
@@ -582,7 +615,7 @@ export function App() {
     return () => {
       if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current)
     }
-  }, [content, geminiKey])
+  }, [content, strokes, geminiKey])
 
   // Render handwriting strokes on canvas
   const redrawCanvas = useCallback((strokeList: Stroke[]) => {
@@ -805,7 +838,7 @@ export function App() {
       <header className="topbar">
         <div className="brand-wrap">
           <span className="brand-icon">▤</span>
-          <span className="brand">수학노트 202701021019</span>
+          <span className="brand">수학노트 202701021021</span>
           {aiStatus !== 'idle' && (
             <span
               className="save-indicator"
