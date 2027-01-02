@@ -32,6 +32,104 @@ const LOCAL_STORAGE_KEY = 'mathnote_local_notes_v1'
 const GEMINI_KEY_STORAGE = 'mathnote_gemini_api_key'
 const DEFAULT_UPSTAGE_KEY = ''
 
+function safeEvalArithmetic(expr: string): number | null {
+  const cleaned = expr.replace(/\s+/g, '').replace(/×/g, '*').replace(/÷/g, '/')
+  if (!/^[0-9+\-*/().]+$/.test(cleaned) || cleaned.length === 0) return null
+  try {
+    const val = Function(`"use strict"; return (${cleaned})`)()
+    return typeof val === 'number' && Number.isFinite(val) ? Math.round(val * 1e9) / 1e9 : null
+  } catch {
+    return null
+  }
+}
+
+function analyzeMathNoteLocally(content: string): LineHint[] {
+  const results: LineHint[] = []
+  const lines = content.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].replace(/\[\[img:[^\]]+\]\]/g, '').trim()
+    if (!line) continue
+
+    if (line.includes('=')) {
+      const parts = line.split('=')
+      if (parts.length === 2) {
+        const lhs = parts[0].trim()
+        const rhs = parts[1].trim()
+        const lhsVal = safeEvalArithmetic(lhs)
+        if (rhs === '?' || rhs === '') {
+          if (lhsVal !== null) {
+            results.push({
+              lineIndex: i,
+              status: 'question',
+              hint: `${lhs}의 계산 결과는 ${lhsVal}입니다. 빈칸을 채워보세요.`,
+            })
+            continue
+          }
+        } else {
+          const rhsVal = safeEvalArithmetic(rhs)
+          if (lhsVal !== null && rhsVal !== null) {
+            if (Math.abs(lhsVal - rhsVal) < 1e-9) {
+              results.push({ lineIndex: i, status: 'ok', hint: '정확한 등식입니다!' })
+            } else {
+              results.push({
+                lineIndex: i,
+                status: 'check',
+                hint: `좌변(${lhsVal})과 우변(${rhsVal})이 다릅니다. 계산을 다시 확인해 보세요.`,
+              })
+            }
+            continue
+          }
+        }
+        if (/[a-zA-Z]/.test(line)) {
+          results.push({
+            lineIndex: i,
+            status: 'question',
+            hint: '방정식입니다. 미지수를 한쪽으로 이항하여 정리해 보세요.',
+          })
+          continue
+        }
+      }
+    }
+
+    const exprVal = safeEvalArithmetic(line)
+    if (exprVal !== null && /[+\-*/×÷]/.test(line)) {
+      results.push({
+        lineIndex: i,
+        status: 'question',
+        hint: `이 식의 값은 ${exprVal}입니다. 다음 풀이 단계를 이어서 적어보세요.`,
+      })
+      continue
+    }
+
+    if (/피타고라스|직각삼각형/.test(line)) {
+      results.push({
+        lineIndex: i,
+        status: 'question',
+        hint: '직각삼각형에서는 a² + b² = c² (c는 빗변) 관계가 성립합니다.',
+      })
+    } else if (/이차방정식|근의\s*공식/.test(line)) {
+      results.push({
+        lineIndex: i,
+        status: 'question',
+        hint: '판별식 D = b² - 4ac의 부호로 근의 개수를 먼저 확인해 보세요.',
+      })
+    } else if (/미분|도함수/.test(line)) {
+      results.push({
+        lineIndex: i,
+        status: 'question',
+        hint: '각 항의 차수를 앞으로 내리고 차수를 1 줄여 미분해 보세요.',
+      })
+    } else if (/적분/.test(line)) {
+      results.push({
+        lineIndex: i,
+        status: 'question',
+        hint: '부정적분에서는 적분상수 C를 빠뜨리지 않았는지 확인해 보세요.',
+      })
+    }
+  }
+  return results
+}
+
 async function fetchAiHints(content: string, apiKey: string): Promise<LineHint[]> {
   const numbered = content
     .split('\n')
@@ -370,8 +468,11 @@ export function App() {
         // fallback to direct AI API below
       }
       if (!geminiKey.trim()) {
-        setAiStatus('error')
-        setAiStatusMsg('키 미설정')
+        const localHints = analyzeMathNoteLocally(content)
+        setHints(localHints)
+        if (localHints.length > 0) setShowHintIcons(true)
+        setAiStatus('ok')
+        setAiStatusMsg(`자체AI(${localHints.length})`)
         return
       }
       try {
@@ -381,8 +482,11 @@ export function App() {
         setAiStatus('ok')
         setAiStatusMsg(`연결됨(${nextHints.length})`)
       } catch {
-        setAiStatus('error')
-        setAiStatusMsg('연결실패')
+        const localHints = analyzeMathNoteLocally(content)
+        setHints(localHints)
+        if (localHints.length > 0) setShowHintIcons(true)
+        setAiStatus('ok')
+        setAiStatusMsg(`자체AI(${localHints.length})`)
       }
     }, 1200)
     return () => {
@@ -611,7 +715,7 @@ export function App() {
       <header className="topbar">
         <div className="brand-wrap">
           <span className="brand-icon">▤</span>
-          <span className="brand">수학노트 202701020959</span>
+          <span className="brand">수학노트 202701021014</span>
           {aiStatus !== 'idle' && (
             <span
               className="save-indicator"
