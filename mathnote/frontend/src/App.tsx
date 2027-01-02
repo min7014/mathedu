@@ -21,10 +21,20 @@ interface NoteSummary {
   updated_at: string
 }
 
+interface QuadGraphData {
+  a: number
+  b: number
+  c: number
+  vx: number
+  vy: number
+  roots: number[]
+}
+
 interface LineHint {
   lineIndex: number
   status: 'ok' | 'check' | 'question'
   hint: string
+  quad?: QuadGraphData
 }
 
 const LINE_HEIGHT = 32
@@ -43,7 +53,7 @@ function safeEvalArithmetic(expr: string): number | null {
   }
 }
 
-function solveQuadraticEquation(line: string): string | null {
+function solveQuadraticEquation(line: string): { hint: string; quad: QuadGraphData } | null {
   const normalized = line
     .replace(/\s+/g, '')
     .replace(/²/g, '^2')
@@ -89,19 +99,32 @@ function solveQuadraticEquation(line: string): string | null {
   const shape = a > 0 ? '아래로 볼록' : '위로 볼록'
   const funcIntro = `이차함수 y=${fmt(a)}x²${b >= 0 ? '+' : ''}${fmt(b)}x${c >= 0 ? '+' : ''}${fmt(c)} (${shape}, 꼭짓점 (${fmt(vx)}, ${fmt(vy)}))`
 
+  const quad: QuadGraphData = { a, b, c, vx, vy, roots: [] }
+
   if (D > 1e-12) {
     const r1 = (-b + Math.sqrt(D)) / (2 * a)
     const r2 = (-b - Math.sqrt(D)) / (2 * a)
-    return `해: x = ${fmt(r1)}, ${fmt(r2)} (D=${fmt(D)}>0) | ${funcIntro} 그래프가 x축과 두 점(${fmt(r1)}, ${fmt(r2)})에서 만납니다.`
+    quad.roots = [r1, r2]
+    return {
+      hint: `해: x = ${fmt(r1)}, ${fmt(r2)} (D=${fmt(D)}>0) | ${funcIntro} 그래프가 x축과 두 점(${fmt(r1)}, ${fmt(r2)})에서 만납니다.`,
+      quad,
+    }
   } else if (Math.abs(D) <= 1e-12) {
     const r = -b / (2 * a)
-    return `중근: x = ${fmt(r)} (D=0) | ${funcIntro} 그래프가 x축에 한 점(${fmt(r)}, 0)에서 접합니다.`
+    quad.roots = [r]
+    return {
+      hint: `중근: x = ${fmt(r)} (D=0) | ${funcIntro} 그래프가 x축에 한 점(${fmt(r)}, 0)에서 접합니다.`,
+      quad,
+    }
   } else {
     const real = -b / (2 * a)
     const imag = Math.sqrt(-D) / Math.abs(2 * a)
     const realStr = Math.abs(real) < 1e-12 ? '' : `${fmt(real)} `
     const sign = realStr ? '± ' : '±'
-    return `허근: x = ${realStr}${sign}${fmt(imag)}i (D=${fmt(D)}<0) | ${funcIntro} 그래프가 x축과 만나지 않아 실근이 없습니다.`
+    return {
+      hint: `허근: x = ${realStr}${sign}${fmt(imag)}i (D=${fmt(D)}<0) | ${funcIntro} 그래프가 x축과 만나지 않아 실근이 없습니다.`,
+      quad,
+    }
   }
 }
 
@@ -142,9 +165,9 @@ function analyzeMathNoteLocally(content: string): LineHint[] {
             continue
           }
         }
-        const quadHint = solveQuadraticEquation(line)
-        if (quadHint) {
-          results.push({ lineIndex: i, status: 'ok', hint: quadHint })
+        const quadRes = solveQuadraticEquation(line)
+        if (quadRes) {
+          results.push({ lineIndex: i, status: 'ok', hint: quadRes.hint, quad: quadRes.quad })
           continue
         }
         if (/[a-zA-Z]/.test(line)) {
@@ -782,7 +805,7 @@ export function App() {
       <header className="topbar">
         <div className="brand-wrap">
           <span className="brand-icon">▤</span>
-          <span className="brand">수학노트 202701021018</span>
+          <span className="brand">수학노트 202701021019</span>
           {aiStatus !== 'idle' && (
             <span
               className="save-indicator"
@@ -927,7 +950,53 @@ export function App() {
                         style={{ top: `${h.lineIndex * LINE_HEIGHT + 32}px` }}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {h.hint}
+                        <div>{h.hint}</div>
+                        {h.quad && (() => {
+                          const { a, b, c, vx, vy, roots } = h.quad
+                          const W = 200
+                          const H = 120
+                          const span = Math.max(
+                            3,
+                            ...roots.map((r) => Math.abs(r - vx) * 1.6),
+                            Math.abs(vx) * 1.2 + 2
+                          )
+                          const xMin = vx - span
+                          const xMax = vx + span
+                          const ys: number[] = [0, vy]
+                          for (let k = 0; k <= 24; k++) {
+                            const x = xMin + ((xMax - xMin) * k) / 24
+                            ys.push(a * x * x + b * x + c)
+                          }
+                          const yMin = Math.min(...ys) - 1
+                          const yMax = Math.max(...ys) + 1
+                          const toPx = (x: number) => ((x - xMin) / (xMax - xMin)) * (W - 20) + 10
+                          const toPy = (y: number) => H - 10 - ((y - yMin) / (yMax - yMin)) * (H - 20)
+                          const pts = Array.from({ length: 41 }, (_, k) => {
+                            const x = xMin + ((xMax - xMin) * k) / 40
+                            const y = a * x * x + b * x + c
+                            return `${toPx(x).toFixed(1)},${toPy(y).toFixed(1)}`
+                          }).join(' ')
+                          const xAxisY = toPy(0)
+                          const yAxisX = toPx(0)
+                          return (
+                            <svg
+                              width={W}
+                              height={H}
+                              viewBox={`0 0 ${W} ${H}`}
+                              style={{ display: 'block', marginTop: '8px', background: '#fafaf5', borderRadius: '6px', border: '1px solid #e0e0d5' }}
+                            >
+                              <line x1={6} y1={xAxisY} x2={W - 6} y2={xAxisY} stroke="#999" strokeWidth="1" />
+                              {yAxisX >= 6 && yAxisX <= W - 6 && (
+                                <line x1={yAxisX} y1={6} x2={yAxisX} y2={H - 6} stroke="#ccc" strokeWidth="1" strokeDasharray="3,2" />
+                              )}
+                              <polyline fill="none" stroke="#384e3d" strokeWidth="2" points={pts} />
+                              <circle cx={toPx(vx)} cy={toPy(vy)} r="3.5" fill="#d97706" />
+                              {roots.map((r, idx) => (
+                                <circle key={idx} cx={toPx(r)} cy={xAxisY} r="3.5" fill="#dc2626" />
+                              ))}
+                            </svg>
+                          )
+                        })()}
                       </div>
                     )}
                   </React.Fragment>
