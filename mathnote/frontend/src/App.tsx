@@ -165,6 +165,8 @@ export function App() {
   const [hints, setHints] = useState<LineHint[]>([])
   const [showHintIcons, setShowHintIcons] = useState<boolean>(false)
   const [openHintLine, setOpenHintLine] = useState<number | null>(null)
+  const [aiStatus, setAiStatus] = useState<'idle' | 'analyzing' | 'ok' | 'error'>('idle')
+  const [aiStatusMsg, setAiStatusMsg] = useState<string>('')
   const [geminiKey, setGeminiKey] = useState<string>(() => {
     try {
       return localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_UPSTAGE_KEY
@@ -322,9 +324,13 @@ export function App() {
     setOpenHintLine(null)
     if (content.trim() === '') {
       setHints([])
+      setAiStatus('idle')
+      setAiStatusMsg('')
       return
     }
     hintTimerRef.current = window.setTimeout(async () => {
+      setAiStatus('analyzing')
+      setAiStatusMsg('분석중...')
       try {
         const res = await fetch('/api/ai-hints', {
           method: 'POST',
@@ -336,18 +342,27 @@ export function App() {
           const nextHints: LineHint[] = data.hints || []
           setHints(nextHints)
           if (nextHints.length > 0) setShowHintIcons(true)
+          setAiStatus('ok')
+          setAiStatusMsg(`로컬(${nextHints.length})`)
           return
         }
       } catch {
-        // fallback to direct Gemini API below
+        // fallback to direct AI API below
       }
-      if (!geminiKey.trim()) return
+      if (!geminiKey.trim()) {
+        setAiStatus('error')
+        setAiStatusMsg('키 미설정')
+        return
+      }
       try {
         const nextHints = await fetchAiHints(content, geminiKey.trim())
         setHints(nextHints)
         if (nextHints.length > 0) setShowHintIcons(true)
+        setAiStatus('ok')
+        setAiStatusMsg(`연결됨(${nextHints.length})`)
       } catch {
-        // silent fail for background hint prep
+        setAiStatus('error')
+        setAiStatusMsg('연결실패')
       }
     }, 1200)
     return () => {
@@ -576,7 +591,18 @@ export function App() {
       <header className="topbar">
         <div className="brand-wrap">
           <span className="brand-icon">▤</span>
-          <span className="brand">수학노트 202701020920</span>
+          <span className="brand">수학노트 202701020925</span>
+          {aiStatus !== 'idle' && (
+            <span
+              className="save-indicator"
+              style={{
+                marginLeft: '8px',
+                color: aiStatus === 'error' ? '#c0392b' : aiStatus === 'ok' ? '#2e7d32' : '#666',
+              }}
+            >
+              AI: {aiStatusMsg}
+            </span>
+          )}
         </div>
         {screen === 'write' ? (
           <div className="topbar-actions">
