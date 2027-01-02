@@ -30,8 +30,9 @@ interface LineHint {
 const LINE_HEIGHT = 32
 const LOCAL_STORAGE_KEY = 'mathnote_local_notes_v1'
 const GEMINI_KEY_STORAGE = 'mathnote_gemini_api_key'
+const DEFAULT_UPSTAGE_KEY = 'up_VOgj1HIJUwBVmdllCGaa0DvQkBiB0'
 
-async function fetchGeminiHints(content: string, apiKey: string): Promise<LineHint[]> {
+async function fetchAiHints(content: string, apiKey: string): Promise<LineHint[]> {
   const numbered = content
     .split('\n')
     .map((line, idx) => `${idx}: ${line}`)
@@ -47,21 +48,42 @@ async function fetchGeminiHints(content: string, apiKey: string): Promise<LineHi
     numbered,
   ].join('\n')
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
+  let rawText = '[]'
+  if (apiKey.startsWith('up_')) {
+    const res = await fetch('https://api.upstage.ai/v1/chat/completions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json' },
+        model: 'solar-pro2',
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.2,
       }),
-    }
-  )
-  if (!res.ok) return []
-  const data = await res.json()
-  const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]'
-  const parsed = JSON.parse(rawText)
+    })
+    if (!res.ok) return []
+    const data = await res.json()
+    rawText = data?.choices?.[0]?.message?.content || '[]'
+  } else {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' },
+        }),
+      }
+    )
+    if (!res.ok) return []
+    const data = await res.json()
+    rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]'
+  }
+
+  const cleaned = rawText.replace(/```json\s*|\s*```/g, '').trim()
+  const parsed = JSON.parse(cleaned)
   if (!Array.isArray(parsed)) return []
   return parsed.filter(
     (item): item is LineHint =>
@@ -132,9 +154,9 @@ export function App() {
   const [openHintLine, setOpenHintLine] = useState<number | null>(null)
   const [geminiKey, setGeminiKey] = useState<string>(() => {
     try {
-      return localStorage.getItem(GEMINI_KEY_STORAGE) || ''
+      return localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_UPSTAGE_KEY
     } catch {
-      return ''
+      return DEFAULT_UPSTAGE_KEY
     }
   })
   const [pasteError, setPasteError] = useState<string>('')
@@ -308,7 +330,7 @@ export function App() {
       }
       if (!geminiKey.trim()) return
       try {
-        const nextHints = await fetchGeminiHints(content, geminiKey.trim())
+        const nextHints = await fetchAiHints(content, geminiKey.trim())
         setHints(nextHints)
         if (nextHints.length > 0) setShowHintIcons(true)
       } catch {
