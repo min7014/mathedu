@@ -1,0 +1,762 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+
+type Screen = 'write' | 'list'
+type ToolMode = 'text' | 'pen' | 'eraser'
+type SaveState = 'idle' | 'pending' | 'saving' | 'error'
+
+interface StrokePoint {
+  x: number
+  y: number
+}
+
+interface Stroke {
+  id: string
+  points: StrokePoint[]
+}
+
+interface NoteSummary {
+  id: number
+  first_line: string
+  created_at: string
+  updated_at: string
+}
+
+interface LineHint {
+  lineIndex: number
+  status: 'ok' | 'check' | 'question'
+  hint: string
+}
+
+const LINE_HEIGHT = 32
+const LOCAL_STORAGE_KEY = 'mathnote_local_notes_v1'
+const GEMINI_KEY_STORAGE = 'mathnote_gemini_api_key'
+
+async function fetchGeminiHints(content: string, apiKey: string): Promise<LineHint[]> {
+  const numbered = content
+    .split('\n')
+    .map((line, idx) => `${idx}: ${line}`)
+    .join('\n')
+  const prompt = [
+    '당신은 친절하고 정확한 수학 튜터입니다. 아래 번호가 매겨진 수학 노트를 줄 단위로 분석하여 조언이 필요한 줄이나 잘 푼 줄에 짧은 조언을 달아주세요.',
+    '반드시 JSON 배열만 출력하세요. 다른 설명은 쓰지 마세요.',
+    '형식: [{"lineIndex": 0, "status": "ok"|"check"|"question", "hint": "짧은 한국어 조언"}]',
+    '- ok: 정확한 풀이',
+    '- check: 계산 실수나 논리 점검 필요',
+    '- question: 다음 단계 힌트나 질문',
+    '',
+    numbered,
+  ].join('\n')
+
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json' },
+      }),
+    }
+  )
+  if (!res.ok) return []
+  const data = await res.json()
+  const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]'
+  const parsed = JSON.parse(rawText)
+  if (!Array.isArray(parsed)) return []
+  return parsed.filter(
+    (item): item is LineHint =>
+      typeof item?.lineIndex === 'number' &&
+      typeof item?.hint === 'string' &&
+      item.hint.trim().length > 0
+  )
+}
+
+interface StoredNote {
+  id: number
+  content: string
+  strokes: Stroke[]
+  images: Record<string, string>
+  created_at: string
+  updated_at: string
+}
+
+function readLocalNotes(): StoredNote[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as StoredNote[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writeLocalNotes(notes: StoredNote[]): void {
+  try {
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(notes))
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function extractFirstLine(content: string, strokes: Stroke[], images: Record<string, string>): string {
+  for (const rawLine of content.split('\n')) {
+    const cleaned = rawLine.replace(/\[\[img:[^\]]+\]\]/g, '').trim()
+    if (cleaned) return cleaned.slice(0, 80)
+  }
+  if (Object.keys(images).length > 0) return '이미지 노트'
+  if (strokes.length > 0) return '손글씨 노트'
+  return '빈 노트'
+}
+
+function formatDate(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const m = d.getMonth() + 1
+  const day = d.getDate()
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${m}월 ${day}일 ${hh}:${mm}`
+}
+
+export function App() {
+  const [screen, setScreen] = useState<Screen>('write')
+  const [noteId, setNoteId] = useState<number | null>(null)
+  const [content, setContent] = useState<string>('')
+  const [strokes, setStrokes] = useState<Stroke[]>([])
+  const [images, setImages] = useState<Record<string, string>>({})
+  const [saveState, setSaveState] = useState<SaveState>('idle')
+  const [toolMode, setToolMode] = useState<ToolMode>('text')
+
+  const [notesList, setNotesList] = useState<NoteSummary[]>([])
+  const [hints, setHints] = useState<LineHint[]>([])
+  const [showHintIcons, setShowHintIcons] = useState<boolean>(false)
+  const [openHintLine, setOpenHintLine] = useState<number | null>(null)
+  const [geminiKey, setGeminiKey] = useState<string>(() => {
+    try {
+      return localStorage.getItem(GEMINI_KEY_STORAGE) || ''
+    } catch {
+      return ''
+    }
+  })
+  const [pasteError, setPasteError] = useState<string>('')
+
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const paperRef = useRef<HTMLDivElement | null>(null)
+
+  const isDrawingRef = useRef(false)
+  const activeStrokeRef = useRef<Stroke | null>(null)
+  const saveTimerRef = useRef<number | null>(null)
+  const hintTimerRef = useRef<number | null>(null)
+
+  const isNoteEmpty =
+    content.trim() === '' && strokes.length === 0 && Object.keys(images).length === 0
+
+  const persistNote = useCallback(
+    async (
+      targetId: number | null,
+      nextContent: string,
+      nextStrokes: Stroke[],
+      nextImages: Record<string, string>,
+    ): Promise<number | null> => {
+      const empty =
+        nextContent.trim() === '' &&
+        nextStrokes.length === 0 &&
+        Object.keys(nextImages).length === 0
+
+      if (targetId === null && empty) {
+        setSaveState('idle')
+        return null
+      }
+
+      setSaveState('saving')
+      try {
+        if (targetId === null) {
+          const res = await fetch('/api/notes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              content: nextContent,
+              strokes: nextStrokes,
+              images: nextImages,
+            }),
+          })
+          if (!res.ok) throw new Error('save failed')
+          const data = await res.json()
+          setNoteId(data.id)
+          setSaveState('idle')
+          return data.id
+        } else {
+          const res = await fetch(`/api/notes/${targetId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              content: nextContent,
+              strokes: nextStrokes,
+              images: nextImages,
+            }),
+          })
+          if (!res.ok) throw new Error('update failed')
+          const data = await res.json()
+          if (data.deleted) {
+            setNoteId(null)
+          }
+          setSaveState('idle')
+          return data.deleted ? null : targetId
+        }
+      } catch {
+        // Fallback to localStorage when backend API is unavailable (e.g., GitHub Pages / offline PWA)
+        const now = new Date().toISOString()
+        const local = readLocalNotes()
+        if (targetId === null) {
+          const newId = Date.now()
+          local.unshift({
+            id: newId,
+            content: nextContent,
+            strokes: nextStrokes,
+            images: nextImages,
+            created_at: now,
+            updated_at: now,
+          })
+          writeLocalNotes(local)
+          setNoteId(newId)
+          setSaveState('idle')
+          return newId
+        } else {
+          const idx = local.findIndex((n) => n.id === targetId)
+          if (empty) {
+            if (idx !== -1) local.splice(idx, 1)
+            writeLocalNotes(local)
+            setNoteId(null)
+            setSaveState('idle')
+            return null
+          }
+          if (idx !== -1) {
+            local[idx] = {
+              ...local[idx],
+              content: nextContent,
+              strokes: nextStrokes,
+              images: nextImages,
+              updated_at: now,
+            }
+          } else {
+            local.unshift({
+              id: targetId,
+              content: nextContent,
+              strokes: nextStrokes,
+              images: nextImages,
+              created_at: now,
+              updated_at: now,
+            })
+          }
+          writeLocalNotes(local)
+          setSaveState('idle')
+          return targetId
+        }
+      }
+    },
+    [],
+  )
+
+  const scheduleSave = useCallback(
+    (
+      nextId: number | null,
+      nextContent: string,
+      nextStrokes: Stroke[],
+      nextImages: Record<string, string>,
+    ) => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+      setSaveState('pending')
+      saveTimerRef.current = window.setTimeout(() => {
+        void persistNote(nextId, nextContent, nextStrokes, nextImages)
+      }, 750)
+    },
+    [persistNote],
+  )
+
+  // Auto-resize textarea to match lined paper
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.max(el.scrollHeight, window.innerHeight - 140)}px`
+  }, [content, screen])
+
+  // Real-time AI hint generation (1s after typing stops)
+  useEffect(() => {
+    if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current)
+    setOpenHintLine(null)
+    if (content.trim() === '') {
+      setHints([])
+      return
+    }
+    hintTimerRef.current = window.setTimeout(async () => {
+      try {
+        const res = await fetch('/api/ai-hints', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content }),
+        })
+        if (res.ok) {
+          const data = await res.json()
+          const nextHints: LineHint[] = data.hints || []
+          setHints(nextHints)
+          if (nextHints.length > 0) setShowHintIcons(true)
+          return
+        }
+      } catch {
+        // fallback to direct Gemini API below
+      }
+      if (!geminiKey.trim()) return
+      try {
+        const nextHints = await fetchGeminiHints(content, geminiKey.trim())
+        setHints(nextHints)
+        if (nextHints.length > 0) setShowHintIcons(true)
+      } catch {
+        // silent fail for background hint prep
+      }
+    }, 1200)
+    return () => {
+      if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current)
+    }
+  }, [content, geminiKey])
+
+  // Render handwriting strokes on canvas
+  const redrawCanvas = useCallback((strokeList: Stroke[]) => {
+    const canvas = canvasRef.current
+    const paper = paperRef.current
+    if (!canvas || !paper) return
+    const rect = paper.getBoundingClientRect()
+    if (canvas.width !== Math.floor(rect.width) || canvas.height !== Math.floor(rect.height)) {
+      canvas.width = Math.floor(rect.width)
+      canvas.height = Math.floor(rect.height)
+    }
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.strokeStyle = '#1f2937'
+    ctx.lineWidth = 2.2
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+
+    for (const s of strokeList) {
+      if (s.points.length < 2) continue
+      ctx.beginPath()
+      ctx.moveTo(s.points[0].x, s.points[0].y)
+      for (let i = 1; i < s.points.length; i++) {
+        ctx.lineTo(s.points[i].x, s.points[i].y)
+      }
+      ctx.stroke()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (screen === 'write') {
+      redrawCanvas(strokes)
+    }
+  }, [strokes, content, images, screen, redrawCanvas])
+
+  const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>): StrokePoint => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+  }
+
+  const eraseAtPoint = (pt: StrokePoint) => {
+    const threshold = 16
+    setStrokes((prev) => {
+      const filtered = prev.filter(
+        (s) => !s.points.some((p) => Math.hypot(p.x - pt.x, p.y - pt.y) < threshold),
+      )
+      if (filtered.length !== prev.length) {
+        scheduleSave(noteId, content, filtered, images)
+      }
+      return filtered
+    })
+  }
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (toolMode === 'text') return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const pt = getCanvasPoint(e)
+    isDrawingRef.current = true
+    if (toolMode === 'pen') {
+      const newStroke: Stroke = { id: `${Date.now()}-${Math.random()}`, points: [pt] }
+      activeStrokeRef.current = newStroke
+      const ctx = canvasRef.current?.getContext('2d')
+      if (ctx) {
+        ctx.strokeStyle = '#1f2937'
+        ctx.lineWidth = 2.2
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
+        ctx.beginPath()
+        ctx.moveTo(pt.x, pt.y)
+      }
+    } else if (toolMode === 'eraser') {
+      eraseAtPoint(pt)
+    }
+  }
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingRef.current) return
+    const pt = getCanvasPoint(e)
+    if (toolMode === 'pen' && activeStrokeRef.current) {
+      const pts = activeStrokeRef.current.points
+      const prevPt = pts[pts.length - 1]
+      pts.push(pt)
+      const ctx = canvasRef.current?.getContext('2d')
+      if (ctx && prevPt) {
+        ctx.beginPath()
+        ctx.moveTo(prevPt.x, prevPt.y)
+        ctx.lineTo(pt.x, pt.y)
+        ctx.stroke()
+      }
+    } else if (toolMode === 'eraser') {
+      eraseAtPoint(pt)
+    }
+  }
+
+  const handlePointerUp = () => {
+    if (!isDrawingRef.current) return
+    isDrawingRef.current = false
+    if (toolMode === 'pen' && activeStrokeRef.current) {
+      const finished = activeStrokeRef.current
+      activeStrokeRef.current = null
+      const nextStrokes = [...strokes, finished]
+      setStrokes(nextStrokes)
+      scheduleSave(noteId, content, nextStrokes, images)
+    }
+  }
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items
+    if (!items) return
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith('image/')) {
+        e.preventDefault()
+        const file = item.getAsFile()
+        if (!file) {
+          setPasteError('이미지를 불러올 수 없어요.')
+          return
+        }
+        const reader = new FileReader()
+        reader.onload = () => {
+          const dataUrl = typeof reader.result === 'string' ? reader.result : ''
+          if (!dataUrl) return
+          const imgId = `img_${Date.now()}`
+          const nextImages = { ...images, [imgId]: dataUrl }
+          setImages(nextImages)
+          setPasteError('')
+          scheduleSave(noteId, content, strokes, nextImages)
+        }
+        reader.readAsDataURL(file)
+        return
+      }
+    }
+  }
+
+  const handleRemoveImage = (imgId: string) => {
+    const nextImages = { ...images }
+    delete nextImages[imgId]
+    setImages(nextImages)
+    scheduleSave(noteId, content, strokes, nextImages)
+  }
+
+  const openPastNotes = async () => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    if (saveState === 'pending' || !isNoteEmpty) {
+      await persistNote(noteId, content, strokes, images)
+    }
+    try {
+      const res = await fetch('/api/notes')
+      if (res.ok) {
+        setNotesList(await res.json())
+        setScreen('list')
+        return
+      }
+    } catch {
+      // fallback below
+    }
+    const local = readLocalNotes()
+      .filter((n) => n.content.trim() !== '' || n.strokes.length > 0 || Object.keys(n.images).length > 0)
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .map((n) => ({
+        id: n.id,
+        first_line: extractFirstLine(n.content, n.strokes, n.images),
+        created_at: n.created_at,
+        updated_at: n.updated_at,
+      }))
+    setNotesList(local)
+    setScreen('list')
+  }
+
+  const startNewNote = () => {
+    setNoteId(null)
+    setContent('')
+    setStrokes([])
+    setImages({})
+    setHints([])
+    setShowHintIcons(false)
+    setOpenHintLine(null)
+    setSaveState('idle')
+    setToolMode('text')
+    setScreen('write')
+  }
+
+  const openExistingNote = async (id: number) => {
+    try {
+      const res = await fetch(`/api/notes/${id}`)
+      if (res.ok) {
+        const data = await res.json()
+        setNoteId(data.id)
+        setContent(data.content || '')
+        setStrokes(data.strokes || [])
+        setImages(data.images || {})
+        setShowHintIcons(false)
+        setOpenHintLine(null)
+        setSaveState('idle')
+        setToolMode('text')
+        setScreen('write')
+        return
+      }
+    } catch {
+      // fallback below
+    }
+    const found = readLocalNotes().find((n) => n.id === id)
+    if (!found) return
+    setNoteId(found.id)
+    setContent(found.content || '')
+    setStrokes(found.strokes || [])
+    setImages(found.images || {})
+    setShowHintIcons(false)
+    setOpenHintLine(null)
+    setSaveState('idle')
+    setToolMode('text')
+    setScreen('write')
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand-wrap">
+          <span className="brand-icon">▤</span>
+          <span className="brand">수학노트</span>
+        </div>
+        {screen === 'write' ? (
+          <div className="topbar-actions">
+            <button
+              type="button"
+              className={`btn btn-icon ${showHintIcons ? 'active' : ''}`}
+              disabled={content.trim() === ''}
+              title="힌트 표시"
+              aria-label="힌트 표시"
+              onClick={() => {
+                setShowHintIcons((v) => !v)
+                setOpenHintLine(null)
+              }}
+            >
+              💡
+            </button>
+            <button
+              type="button"
+              className={`btn btn-icon ${geminiKey ? 'active' : ''}`}
+              title="Gemini API 키 설정"
+              aria-label="Gemini API 키 설정"
+              onClick={() => {
+                const next = window.prompt(
+                  'Gemini API 키를 입력하세요 (브라우저 localStorage에만 저장됩니다):',
+                  geminiKey
+                )
+                if (next !== null) {
+                  const trimmed = next.trim()
+                  setGeminiKey(trimmed)
+                  try {
+                    if (trimmed) localStorage.setItem(GEMINI_KEY_STORAGE, trimmed)
+                    else localStorage.removeItem(GEMINI_KEY_STORAGE)
+                  } catch {
+                    // ignore storage errors
+                  }
+                }
+              }}
+            >
+              🔑
+            </button>
+            <button type="button" className="btn" onClick={openPastNotes}>
+              🗂 지난 노트
+            </button>
+          </div>
+        ) : (
+          <div className="topbar-actions">
+            <button type="button" className="btn" onClick={startNewNote}>
+              새 노트
+            </button>
+          </div>
+        )}
+      </header>
+
+      {saveState === 'error' && screen === 'write' && (
+        <div className="save-banner">
+          <span>저장에 실패했어요. 작성 내용은 그대로 유지됩니다.</span>
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => void persistNote(noteId, content, strokes, images)}
+          >
+            다시 저장
+          </button>
+        </div>
+      )}
+
+      {pasteError && screen === 'write' && (
+        <div className="save-banner">
+          <span>{pasteError}</span>
+        </div>
+      )}
+
+      {screen === 'write' ? (
+        <main className="notebook-frame">
+          <div className="notebook-spine" aria-hidden="true" />
+          <div
+            className="notebook-page"
+            onClick={() => {
+              if (toolMode === 'text') textareaRef.current?.focus()
+            }}
+          >
+            <div className="bookmark-ribbon" aria-hidden="true" />
+            <div
+              className="tool-pill"
+              role="group"
+              aria-label="쓰기 도구"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                className={`btn-tool ${toolMode === 'text' ? 'active' : ''}`}
+                onClick={() => setToolMode('text')}
+              >
+                T 글쓰기
+              </button>
+              <button
+                type="button"
+                className={`btn-tool ${toolMode === 'pen' ? 'active' : ''}`}
+                onClick={() => setToolMode('pen')}
+              >
+                ✏️ 펜
+              </button>
+              <button
+                type="button"
+                className={`btn-tool ${toolMode === 'eraser' ? 'active' : ''}`}
+                onClick={() => setToolMode('eraser')}
+              >
+                🧹 지우개
+              </button>
+            </div>
+
+            {showHintIcons && (
+              <div className="hint-margin-layer">
+                {hints.map((h) => (
+                  <React.Fragment key={h.lineIndex}>
+                    <button
+                      type="button"
+                      className="hint-bulb-btn"
+                      style={{ top: `${h.lineIndex * LINE_HEIGHT + 3}px` }}
+                      aria-label={`${h.lineIndex + 1}번째 줄 힌트`}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setOpenHintLine((prev) => (prev === h.lineIndex ? null : h.lineIndex))
+                      }}
+                    >
+                      💡
+                    </button>
+                    {openHintLine === h.lineIndex && (
+                      <div
+                        className="hint-popover"
+                        style={{ top: `${h.lineIndex * LINE_HEIGHT + 32}px` }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {h.hint}
+                      </div>
+                    )}
+                  </React.Fragment>
+                ))}
+              </div>
+            )}
+
+            <div className="lined-paper" ref={paperRef}>
+              <textarea
+                ref={textareaRef}
+                className="note-textarea"
+                value={content}
+                onChange={(e) => {
+                  const next = e.target.value
+                  setContent(next)
+                  scheduleSave(noteId, next, strokes, images)
+                }}
+                onPaste={handlePaste}
+                spellCheck={false}
+              />
+              <canvas
+                ref={canvasRef}
+                className={`stroke-canvas ${
+                  toolMode === 'text'
+                    ? 'passthrough'
+                    : toolMode === 'pen'
+                      ? 'pen-mode'
+                      : 'eraser-mode'
+                }`}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+              />
+            </div>
+
+            {Object.keys(images).length > 0 && (
+              <div className="pasted-images-strip" onClick={(e) => e.stopPropagation()}>
+                {Object.entries(images).map(([imgId, src]) => (
+                  <div key={imgId} className="pasted-image-card">
+                    <img src={src} alt="붙여넣은 이미지" />
+                    <button
+                      type="button"
+                      className="pasted-image-del"
+                      aria-label="이미지 삭제"
+                      onClick={() => handleRemoveImage(imgId)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="page-footer">— 01 —</div>
+          </div>
+        </main>
+      ) : (
+        <main className="past-list-container">
+          {notesList.length === 0 ? (
+            <p className="empty-state">아직 저장된 노트가 없어요</p>
+          ) : (
+            <ul className="note-list">
+              {notesList.map((n) => (
+                <li key={n.id}>
+                  <button
+                    type="button"
+                    className="note-list-item"
+                    onClick={() => void openExistingNote(n.id)}
+                  >
+                    <span className="note-first-line">{n.first_line}</span>
+                    <span className="note-date">{formatDate(n.updated_at)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </main>
+      )}
+    </div>
+  )
+}
+
+export default App
