@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Tesseract from 'tesseract.js'
+import {
+  analyzeMathNoteLocally,
+  fetchServerFallbackHints,
+  inferWithOnDeviceMathLlm,
+  loadOnDeviceMathLlm,
+  type LineHint,
+  type OnDeviceLlmStatus,
+} from './mathLlmEngine'
 
 type Screen = 'write' | 'list'
 type ToolMode = 'text' | 'pen' | 'eraser'
@@ -22,112 +30,10 @@ interface NoteSummary {
   updated_at: string
 }
 
-interface QuadGraphData {
-  a: number
-  b: number
-  c: number
-  vx: number
-  vy: number
-  roots: number[]
-}
-
-interface LineHint {
-  lineIndex: number
-  status: 'ok' | 'check' | 'question'
-  hint: string
-  quad?: QuadGraphData
-}
-
 const LINE_HEIGHT = 32
 const LOCAL_STORAGE_KEY = 'mathnote_local_notes_v1'
 const GEMINI_KEY_STORAGE = 'mathnote_gemini_api_key'
 const DEFAULT_UPSTAGE_KEY = ''
-
-function safeEvalArithmetic(expr: string): number | null {
-  const cleaned = expr.replace(/\s+/g, '').replace(/×/g, '*').replace(/÷/g, '/')
-  if (!/^[0-9+\-*/().]+$/.test(cleaned) || cleaned.length === 0) return null
-  try {
-    const val = Function(`"use strict"; return (${cleaned})`)()
-    return typeof val === 'number' && Number.isFinite(val) ? Math.round(val * 1e9) / 1e9 : null
-  } catch {
-    return null
-  }
-}
-
-function solveQuadraticEquation(line: string): { hint: string; quad: QuadGraphData } | null {
-  const normalized = line
-    .replace(/\s+/g, '')
-    .replace(/²/g, '^2')
-    .replace(/−/g, '-')
-  if (!normalized.includes('=') || !normalized.includes('x^2')) return null
-  const sides = normalized.split('=')
-  if (sides.length !== 2 || !sides[0] || !sides[1]) return null
-
-  const parseSide = (expr: string): [number, number, number] | null => {
-    const withSigns = expr.replace(/-/g, '+-')
-    const terms = withSigns.split('+').filter(Boolean)
-    let a = 0
-    let b = 0
-    let c = 0
-    for (const t of terms) {
-      if (t.endsWith('x^2')) {
-        const coeff = t.slice(0, -3)
-        a += coeff === '' || coeff === '+' ? 1 : coeff === '-' ? -1 : Number(coeff)
-      } else if (t.endsWith('x')) {
-        const coeff = t.slice(0, -1)
-        b += coeff === '' || coeff === '+' ? 1 : coeff === '-' ? -1 : Number(coeff)
-      } else {
-        c += Number(t)
-      }
-      if (Number.isNaN(a) || Number.isNaN(b) || Number.isNaN(c)) return null
-    }
-    return [a, b, c]
-  }
-
-  const left = parseSide(sides[0])
-  const right = parseSide(sides[1])
-  if (!left || !right) return null
-
-  const a = left[0] - right[0]
-  const b = left[1] - right[1]
-  const c = left[2] - right[2]
-  if (Math.abs(a) < 1e-12) return null
-
-  const D = b * b - 4 * a * c
-  const fmt = (n: number) => String(Math.round(n * 10000) / 10000)
-  const vx = -b / (2 * a)
-  const vy = a * vx * vx + b * vx + c
-  const shape = a > 0 ? '아래로 볼록' : '위로 볼록'
-  const funcIntro = `이차함수 y=${fmt(a)}x²${b >= 0 ? '+' : ''}${fmt(b)}x${c >= 0 ? '+' : ''}${fmt(c)} (${shape}, 꼭짓점 (${fmt(vx)}, ${fmt(vy)}))`
-
-  const quad: QuadGraphData = { a, b, c, vx, vy, roots: [] }
-
-  if (D > 1e-12) {
-    const r1 = (-b + Math.sqrt(D)) / (2 * a)
-    const r2 = (-b - Math.sqrt(D)) / (2 * a)
-    quad.roots = [r1, r2]
-    return {
-      hint: `해: x = ${fmt(r1)}, ${fmt(r2)} (D=${fmt(D)}>0) | ${funcIntro} 그래프가 x축과 두 점(${fmt(r1)}, ${fmt(r2)})에서 만납니다.`,
-      quad,
-    }
-  } else if (Math.abs(D) <= 1e-12) {
-    const r = -b / (2 * a)
-    quad.roots = [r]
-    return {
-      hint: `중근: x = ${fmt(r)} (D=0) | ${funcIntro} 그래프가 x축에 한 점(${fmt(r)}, 0)에서 접합니다.`,
-      quad,
-    }
-  } else {
-    const real = -b / (2 * a)
-    const imag = Math.sqrt(-D) / Math.abs(2 * a)
-    const realStr = Math.abs(real) < 1e-12 ? '' : `${fmt(real)} `
-    const sign = realStr ? '± ' : '±'
-    return {
-      hint: `허근: x = ${realStr}${sign}${fmt(imag)}i (D=${fmt(D)}<0) | ${funcIntro} 그래프가 x축과 만나지 않아 실근이 없습니다.`,
-      quad,
-    }
-  }
-}
 
 function analyzeDrawnShapes(strokes: Stroke[]): LineHint[] {
   const hints: LineHint[] = []
@@ -220,98 +126,6 @@ async function recognizeHandwriting(canvas: HTMLCanvasElement): Promise<string> 
   ctx.drawImage(canvas, 0, 0)
   const { data } = await Tesseract.recognize(off, 'eng')
   return (data?.text || '').trim()
-}
-
-function analyzeMathNoteLocally(content: string): LineHint[] {
-  const results: LineHint[] = []
-  const lines = content.split('\n')
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].replace(/\[\[img:[^\]]+\]\]/g, '').trim()
-    if (!line) continue
-
-    if (line.includes('=')) {
-      const parts = line.split('=')
-      if (parts.length === 2) {
-        const lhs = parts[0].trim()
-        const rhs = parts[1].trim()
-        const lhsVal = safeEvalArithmetic(lhs)
-        if (rhs === '?' || rhs === '') {
-          if (lhsVal !== null) {
-            results.push({
-              lineIndex: i,
-              status: 'question',
-              hint: `${lhs}의 계산 결과는 ${lhsVal}입니다. 빈칸을 채워보세요.`,
-            })
-            continue
-          }
-        } else {
-          const rhsVal = safeEvalArithmetic(rhs)
-          if (lhsVal !== null && rhsVal !== null) {
-            if (Math.abs(lhsVal - rhsVal) < 1e-9) {
-              results.push({ lineIndex: i, status: 'ok', hint: '정확한 등식입니다!' })
-            } else {
-              results.push({
-                lineIndex: i,
-                status: 'check',
-                hint: `좌변(${lhsVal})과 우변(${rhsVal})이 다릅니다. 계산을 다시 확인해 보세요.`,
-              })
-            }
-            continue
-          }
-        }
-        const quadRes = solveQuadraticEquation(line)
-        if (quadRes) {
-          results.push({ lineIndex: i, status: 'ok', hint: quadRes.hint, quad: quadRes.quad })
-          continue
-        }
-        if (/[a-zA-Z]/.test(line)) {
-          results.push({
-            lineIndex: i,
-            status: 'question',
-            hint: '방정식입니다. 미지수를 한쪽으로 이항하여 정리해 보세요.',
-          })
-          continue
-        }
-      }
-    }
-
-    const exprVal = safeEvalArithmetic(line)
-    if (exprVal !== null && /[+\-*/×÷]/.test(line)) {
-      results.push({
-        lineIndex: i,
-        status: 'question',
-        hint: `이 식의 값은 ${exprVal}입니다. 다음 풀이 단계를 이어서 적어보세요.`,
-      })
-      continue
-    }
-
-    if (/피타고라스|직각삼각형/.test(line)) {
-      results.push({
-        lineIndex: i,
-        status: 'question',
-        hint: '직각삼각형에서는 a² + b² = c² (c는 빗변) 관계가 성립합니다.',
-      })
-    } else if (/이차방정식|근의\s*공식/.test(line)) {
-      results.push({
-        lineIndex: i,
-        status: 'question',
-        hint: '판별식 D = b² - 4ac의 부호로 근의 개수를 먼저 확인해 보세요.',
-      })
-    } else if (/미분|도함수/.test(line)) {
-      results.push({
-        lineIndex: i,
-        status: 'question',
-        hint: '각 항의 차수를 앞으로 내리고 차수를 1 줄여 미분해 보세요.',
-      })
-    } else if (/적분/.test(line)) {
-      results.push({
-        lineIndex: i,
-        status: 'question',
-        hint: '부정적분에서는 적분상수 C를 빠뜨리지 않았는지 확인해 보세요.',
-      })
-    }
-  }
-  return results
 }
 
 async function fetchAiHints(content: string, apiKey: string): Promise<LineHint[]> {
@@ -469,6 +283,8 @@ export function App() {
   const [openHintLine, setOpenHintLine] = useState<number | null>(null)
   const [aiStatus, setAiStatus] = useState<'idle' | 'analyzing' | 'ok' | 'error'>('idle')
   const [aiStatusMsg, setAiStatusMsg] = useState<string>('')
+  const [onDeviceLlmEnabled, setOnDeviceLlmEnabled] = useState<boolean>(false)
+  const [onDeviceLlmStatus, setOnDeviceLlmStatus] = useState<OnDeviceLlmStatus>('idle')
   const [geminiKey, setGeminiKey] = useState<string>(() => {
     try {
       return localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_UPSTAGE_KEY
@@ -672,11 +488,28 @@ export function App() {
       }
       if (!geminiKey.trim()) {
         const shapeHints = analyzeDrawnShapes(strokes)
+        if (onDeviceLlmEnabled && onDeviceLlmStatus === 'ready') {
+          const llmHints = await inferWithOnDeviceMathLlm(effectiveContent)
+          if (llmHints && llmHints.length > 0) {
+            const combined = [...llmHints, ...shapeHints]
+            setHints(combined)
+            setShowHintIcons(true)
+            setAiStatus('ok')
+            setAiStatusMsg(`범용LLM(${combined.length})`)
+            return
+          }
+        }
         const localHints = [...analyzeMathNoteLocally(effectiveContent), ...shapeHints]
-        setHints(localHints)
-        if (localHints.length > 0) setShowHintIcons(true)
+        const serverExtra = await fetchServerFallbackHints(effectiveContent, localHints)
+        const merged = [...localHints, ...serverExtra]
+        setHints(merged)
+        if (merged.length > 0) setShowHintIcons(true)
         setAiStatus('ok')
-        setAiStatusMsg(`자체AI(${localHints.length})`)
+        setAiStatusMsg(
+          serverExtra.length > 0
+            ? `자체LLM(${localHints.length})+서버(${serverExtra.length})`
+            : `자체LLM(${localHints.length})`,
+        )
         return
       }
       try {
@@ -691,13 +524,13 @@ export function App() {
         setHints(localHints)
         if (localHints.length > 0) setShowHintIcons(true)
         setAiStatus('ok')
-        setAiStatusMsg(`자체AI(${localHints.length})`)
+        setAiStatusMsg(`자체LLM(${localHints.length})`)
       }
     }, 1200)
     return () => {
       if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current)
     }
-  }, [content, strokes, geminiKey])
+  }, [content, strokes, geminiKey, onDeviceLlmEnabled, onDeviceLlmStatus])
 
   // Render handwriting strokes on canvas
   const redrawCanvas = useCallback((strokeList: Stroke[]) => {
@@ -920,7 +753,7 @@ export function App() {
       <header className="topbar">
         <div className="brand-wrap">
           <span className="brand-icon">▤</span>
-          <span className="brand">수학노트 202701021023</span>
+          <span className="brand">수학노트 20270102</span>
           {aiStatus !== 'idle' && (
             <span
               className="save-indicator"
@@ -947,6 +780,30 @@ export function App() {
               }}
             >
               💡
+            </button>
+            <button
+              type="button"
+              className={`btn btn-icon ${onDeviceLlmEnabled ? 'active' : ''}`}
+              title="온디바이스 수학 범용 LLM 켜기/끄기"
+              aria-label="온디바이스 수학 범용 LLM 켜기/끄기"
+              onClick={async () => {
+                if (onDeviceLlmEnabled) {
+                  setOnDeviceLlmEnabled(false)
+                  return
+                }
+                setOnDeviceLlmEnabled(true)
+                if (onDeviceLlmStatus !== 'ready') {
+                  setOnDeviceLlmStatus('loading')
+                  setAiStatus('analyzing')
+                  setAiStatusMsg('범용LLM 로딩중...')
+                  const ok = await loadOnDeviceMathLlm((msg) => setAiStatusMsg(msg))
+                  setOnDeviceLlmStatus(ok ? 'ready' : 'error')
+                  setAiStatus(ok ? 'ok' : 'error')
+                  setAiStatusMsg(ok ? '범용LLM 준비됨' : '범용LLM 로드실패(자체LLM 사용)')
+                }
+              }}
+            >
+              🧠
             </button>
             <button
               type="button"
