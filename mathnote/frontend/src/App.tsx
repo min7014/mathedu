@@ -753,7 +753,7 @@ export function App() {
       <header className="topbar">
         <div className="brand-wrap">
           <span className="brand-icon">▤</span>
-          <span className="brand">수학노트 20270102</span>
+          <span className="brand">수학노트 202701022009</span>
           {aiStatus !== 'idle' && (
             <span
               className="save-indicator"
