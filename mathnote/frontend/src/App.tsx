@@ -30,7 +30,7 @@ interface LineHint {
 const LINE_HEIGHT = 32
 const LOCAL_STORAGE_KEY = 'mathnote_local_notes_v1'
 const GEMINI_KEY_STORAGE = 'mathnote_gemini_api_key'
-const DEFAULT_UPSTAGE_KEY = 'up_VOgj1HIJUwBVmdllCGaa0DvQkBiB0'
+const DEFAULT_UPSTAGE_KEY = ''
 
 async function fetchAiHints(content: string, apiKey: string): Promise<LineHint[]> {
   const numbered = content
@@ -62,6 +62,26 @@ async function fetchAiHints(content: string, apiKey: string): Promise<LineHint[]
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     rawText = data?.choices?.[0]?.message?.content || '[]'
+  } else if (apiKey.startsWith('AQ.')) {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify({
+        model: 'gemini-4-hydrogen',
+        input: prompt,
+      }),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    rawText =
+      data?.outputs?.find((o: { type?: string; text?: string }) => typeof o?.text === 'string')?.text ||
+      data?.outputs?.[0]?.text ||
+      data?.output?.text ||
+      data?.text ||
+      '[]'
   } else if (apiKey.startsWith('up_')) {
     const res = await fetch('https://api.upstage.ai/v1/chat/completions', {
       method: 'POST',
@@ -591,7 +611,7 @@ export function App() {
       <header className="topbar">
         <div className="brand-wrap">
           <span className="brand-icon">▤</span>
-          <span className="brand">수학노트 202701020937</span>
+          <span className="brand">수학노트 202701020959</span>
           {aiStatus !== 'idle' && (
             <span
               className="save-indicator"
