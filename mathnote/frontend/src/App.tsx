@@ -49,7 +49,20 @@ async function fetchAiHints(content: string, apiKey: string): Promise<LineHint[]
   ].join('\n')
 
   let rawText = '[]'
-  if (apiKey.startsWith('up_')) {
+  if (apiKey.startsWith('http://') || apiKey.startsWith('https://')) {
+    const baseUrl = apiKey.replace(/\/+$/, '')
+    const res = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.2,
+      }),
+    })
+    if (!res.ok) return []
+    const data = await res.json()
+    rawText = data?.choices?.[0]?.message?.content || '[]'
+  } else if (apiKey.startsWith('up_')) {
     const res = await fetch('https://api.upstage.ai/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -563,7 +576,7 @@ export function App() {
       <header className="topbar">
         <div className="brand-wrap">
           <span className="brand-icon">▤</span>
-          <span className="brand">수학노트 202701020914</span>
+          <span className="brand">수학노트 202701020920</span>
         </div>
         {screen === 'write' ? (
           <div className="topbar-actions">
@@ -583,11 +596,11 @@ export function App() {
             <button
               type="button"
               className={`btn btn-icon ${geminiKey ? 'active' : ''}`}
-              title="Gemini API 키 설정"
-              aria-label="Gemini API 키 설정"
+              title="AI 키 / PC 서버 주소 설정"
+              aria-label="AI 키 / PC 서버 주소 설정"
               onClick={() => {
                 const next = window.prompt(
-                  'Gemini API 키를 입력하세요 (브라우저 localStorage에만 저장됩니다):',
+                  'Gemini/Upstage API 키 또는 PC AI 서버 주소(https://...)를 입력하세요:',
                   geminiKey
                 )
                 if (next !== null) {
