@@ -563,7 +563,7 @@ export function App() {
       <header className="topbar">
         <div className="brand-wrap">
           <span className="brand-icon">▤</span>
-          <span className="brand">수학노트</span>
+          <span className="brand">수학노트 202701020914</span>
         </div>
         {screen === 'write' ? (
           <div className="topbar-actions">
