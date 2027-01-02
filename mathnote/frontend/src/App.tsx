@@ -43,6 +43,63 @@ function safeEvalArithmetic(expr: string): number | null {
   }
 }
 
+function solveQuadraticEquation(line: string): string | null {
+  const normalized = line
+    .replace(/\s+/g, '')
+    .replace(/²/g, '^2')
+    .replace(/−/g, '-')
+  if (!normalized.includes('=') || !normalized.includes('x^2')) return null
+  const sides = normalized.split('=')
+  if (sides.length !== 2 || !sides[0] || !sides[1]) return null
+
+  const parseSide = (expr: string): [number, number, number] | null => {
+    const withSigns = expr.replace(/-/g, '+-')
+    const terms = withSigns.split('+').filter(Boolean)
+    let a = 0
+    let b = 0
+    let c = 0
+    for (const t of terms) {
+      if (t.endsWith('x^2')) {
+        const coeff = t.slice(0, -3)
+        a += coeff === '' || coeff === '+' ? 1 : coeff === '-' ? -1 : Number(coeff)
+      } else if (t.endsWith('x')) {
+        const coeff = t.slice(0, -1)
+        b += coeff === '' || coeff === '+' ? 1 : coeff === '-' ? -1 : Number(coeff)
+      } else {
+        c += Number(t)
+      }
+      if (Number.isNaN(a) || Number.isNaN(b) || Number.isNaN(c)) return null
+    }
+    return [a, b, c]
+  }
+
+  const left = parseSide(sides[0])
+  const right = parseSide(sides[1])
+  if (!left || !right) return null
+
+  const a = left[0] - right[0]
+  const b = left[1] - right[1]
+  const c = left[2] - right[2]
+  if (Math.abs(a) < 1e-12) return null
+
+  const D = b * b - 4 * a * c
+  const fmt = (n: number) => String(Math.round(n * 10000) / 10000)
+  if (D > 1e-12) {
+    const r1 = (-b + Math.sqrt(D)) / (2 * a)
+    const r2 = (-b - Math.sqrt(D)) / (2 * a)
+    return `이차방정식 해: x = ${fmt(r1)} 또는 x = ${fmt(r2)} (판별식 D = ${fmt(D)} > 0)`
+  } else if (Math.abs(D) <= 1e-12) {
+    const r = -b / (2 * a)
+    return `이차방정식 중근: x = ${fmt(r)} (판별식 D = 0)`
+  } else {
+    const real = -b / (2 * a)
+    const imag = Math.sqrt(-D) / Math.abs(2 * a)
+    const realStr = Math.abs(real) < 1e-12 ? '' : `${fmt(real)} `
+    const sign = realStr ? '± ' : '±'
+    return `이차방정식 허근: x = ${realStr}${sign}${fmt(imag)}i (판별식 D = ${fmt(D)} < 0)`
+  }
+}
+
 function analyzeMathNoteLocally(content: string): LineHint[] {
   const results: LineHint[] = []
   const lines = content.split('\n')
@@ -79,6 +136,11 @@ function analyzeMathNoteLocally(content: string): LineHint[] {
             }
             continue
           }
+        }
+        const quadHint = solveQuadraticEquation(line)
+        if (quadHint) {
+          results.push({ lineIndex: i, status: 'ok', hint: quadHint })
+          continue
         }
         if (/[a-zA-Z]/.test(line)) {
           results.push({
@@ -715,7 +777,7 @@ export function App() {
       <header className="topbar">
         <div className="brand-wrap">
           <span className="brand-icon">▤</span>
-          <span className="brand">수학노트 202701021014</span>
+          <span className="brand">수학노트 202701021017</span>
           {aiStatus !== 'idle' && (
             <span
               className="save-indicator"
