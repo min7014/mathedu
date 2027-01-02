@@ -59,7 +59,7 @@ async function fetchAiHints(content: string, apiKey: string): Promise<LineHint[]
         temperature: 0.2,
       }),
     })
-    if (!res.ok) return []
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     rawText = data?.choices?.[0]?.message?.content || '[]'
   } else if (apiKey.startsWith('up_')) {
@@ -75,7 +75,7 @@ async function fetchAiHints(content: string, apiKey: string): Promise<LineHint[]
         temperature: 0.2,
       }),
     })
-    if (!res.ok) return []
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     rawText = data?.choices?.[0]?.message?.content || '[]'
   } else {
@@ -90,7 +90,7 @@ async function fetchAiHints(content: string, apiKey: string): Promise<LineHint[]
         }),
       }
     )
-    if (!res.ok) return []
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]'
   }
@@ -591,7 +591,7 @@ export function App() {
       <header className="topbar">
         <div className="brand-wrap">
           <span className="brand-icon">▤</span>
-          <span className="brand">수학노트 202701020925</span>
+          <span className="brand">수학노트 202701020937</span>
           {aiStatus !== 'idle' && (
             <span
               className="save-indicator"
